@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\Producto;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\{DB, Validator};
 
 class PlanificacionSemanal
 {
@@ -16,6 +16,20 @@ class PlanificacionSemanal
     {
         $enero=$fecha->startOfYear();
         return intdiv(($fecha->dayOfYear-1)+($enero->dayOfWeekIso-1),7)+1;
+    }
+
+    public static function periodo(array $filtros): array
+    {
+        $datos=Validator::make($filtros,[
+            'semanal_desde'=>'nullable|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:2100-12-31',
+            'semanal_hasta'=>'nullable|date_format:Y-m-d|after_or_equal:2000-01-01|before_or_equal:2100-12-31',
+        ])->validate();
+        $desde=!empty($datos['semanal_desde']) ? CarbonImmutable::parse($datos['semanal_desde']) : CarbonImmutable::now(EstimadorEntrega::ZONA)->startOfMonth();
+        $hasta=!empty($datos['semanal_hasta']) ? CarbonImmutable::parse($datos['semanal_hasta']) : $desde->startOfMonth()->addMonthsNoOverflow(2)->endOfMonth();
+        return Validator::make(['semanal_desde'=>$desde->toDateString(),'semanal_hasta'=>$hasta->toDateString()],[
+            'semanal_desde'=>'required|date_format:Y-m-d',
+            'semanal_hasta'=>'required|date_format:Y-m-d|after_or_equal:semanal_desde',
+        ],['semanal_hasta.after_or_equal'=>'La fecha Hasta debe ser igual o posterior a Desde.'])->validate();
     }
 
     public function consultar(array $filtros, Collection $catalogo): array
@@ -39,17 +53,20 @@ class PlanificacionSemanal
         if (!empty($filtros['semanal_plan'])) $consulta->where('p.numero',$filtros['semanal_plan']);
         if (!empty($filtros['semanal_familia']) || !empty($filtros['semanal_producto']) || trim($filtros['semanal_buscar']??'')!=='') $consulta->whereIn('pp.producto_id',$productos->keys());
         $filas=$consulta->select('pp.id as linea_id','pp.producto_id','pp.cantidad','p.id as plan_id','p.numero','a.'.$campo.' as fecha')->orderBy('p.numero')->orderBy('pp.id')->get();
-        return $this->agrupar($filas,$productos,(int)$filtros['semanal_anio'],(int)($filtros['semanal_mes']??0));
+        $periodo=self::periodo($filtros);
+        return $this->agrupar($filas,$productos,$periodo['semanal_desde'],$periodo['semanal_hasta']);
     }
 
-    public function agrupar(Collection $filas, Collection $productos, int $anio, int $mes=0): array
+    public function agrupar(Collection $filas, Collection $productos, string $desde, string $hasta): array
     {
         $familias=[];$totales=[];$sinFecha=[];$sinUe=0;$sinProducto=0;$cantidad=0;
-        $mesesConDatos=[];$total=0;
+        $inicioPeriodo=CarbonImmutable::parse($desde)->startOfDay();
+        $finPeriodo=CarbonImmutable::parse($hasta)->startOfDay();
+        $total=0;
         foreach ($filas as $fila) {
             if (!$fila->fecha) { $sinFecha[$fila->plan_id]=true; continue; }
             $fecha=CarbonImmutable::parse(substr($fila->fecha,0,10));
-            if ($fecha->year!==$anio || ($mes && $fecha->month!==$mes)) continue;
+            if ($fecha->lessThan($inicioPeriodo) || $fecha->greaterThan($finPeriodo)) continue;
             $producto=$productos->get($fila->producto_id);
             if (!$producto) { $sinProducto++; continue; }
             $ue=$producto->getRawOriginal('ue_produccion');
@@ -64,20 +81,21 @@ class PlanificacionSemanal
             $f['celdas'][$key]=($f['celdas'][$key]??0)+$valor;$f['total']+=$valor;
             $p['celdas'][$key]=($p['celdas'][$key]??0)+$valor;$p['total']+=$valor;
             $p['productos'][]=['nombre'=>$producto->nombre,'codigo'=>$producto->codigo,'cantidad'=>$fila->cantidad,'ue'=>$ue,'fecha'=>$fecha->format('d/m/Y'),'celdas'=>[$key=>$valor],'total'=>$valor];
-            $totales[$key]=($totales[$key]??0)+$valor;$total+=$valor;$cantidad+=(float)$fila->cantidad;$mesesConDatos[$fecha->month]=true;
+            $totales[$key]=($totales[$key]??0)+$valor;$total+=$valor;$cantidad+=(float)$fila->cantidad;
             unset($f,$p);
         }
         $columnas=[];$meses=[];
-        // Mostrar también semanas vacías dentro de cada mes con carga, para detectar huecos.
-        foreach (self::MESES as $numero=>$nombre) {
-            if (!isset($mesesConDatos[$numero])) continue;
-            $inicio=CarbonImmutable::create($anio,$numero,1);$fin=$inicio->endOfMonth();$keys=[];
+        // Incluir meses y semanas vacíos dentro del rango, incluso al cruzar de año.
+        for ($mes=$inicioPeriodo->startOfMonth();$mes->lessThanOrEqualTo($finPeriodo);$mes=$mes->addMonth()) {
+            $inicio=$mes->greaterThan($inicioPeriodo) ? $mes : $inicioPeriodo;
+            $fin=$mes->endOfMonth()->lessThan($finPeriodo) ? $mes->endOfMonth() : $finPeriodo;
+            $keys=[];
             for ($dia=$inicio;$dia->lessThanOrEqualTo($fin);$dia=$dia->addDay()) {
                 $semana=self::semana($dia);$key=$dia->format('Y-m').'-'.$semana;
-                if (!isset($columnas[$key])) $columnas[$key]=['key'=>$key,'mes'=>$numero,'semana'=>$semana,'desde'=>$dia->format('d/m'),'hasta'=>$dia->format('d/m')];
+                if (!isset($columnas[$key])) $columnas[$key]=['key'=>$key,'mes'=>$dia->month,'semana'=>$semana,'desde'=>$dia->format('d/m'),'hasta'=>$dia->format('d/m')];
                 $columnas[$key]['hasta']=$dia->format('d/m');$keys[$key]=true;
             }
-            $meses[$numero]=['nombre'=>$nombre,'keys'=>array_keys($keys),'total'=>array_sum(array_intersect_key($totales,$keys))];
+            $meses[$mes->format('Y-m')]=['anio'=>$mes->year,'nombre'=>self::MESES[$mes->month],'keys'=>array_keys($keys),'total'=>array_sum(array_intersect_key($totales,$keys))];
         }
         uasort($familias,fn($a,$b)=>strnatcasecmp($a['nombre'],$b['nombre']));
         return compact('familias','columnas','meses','totales','total','sinUe','sinProducto','cantidad')+['sinFecha'=>count($sinFecha)];

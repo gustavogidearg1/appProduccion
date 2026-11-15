@@ -23,8 +23,8 @@ class PlanProduccionController extends Controller
     public function index(Request $request)
     {
         $semanal = $request->validate([
-            'semanal_anio'=>['nullable','integer','between:2000,2100'],
-            'semanal_mes'=>['nullable','integer','between:1,12'],
+            'semanal_desde'=>['nullable','date_format:Y-m-d'],
+            'semanal_hasta'=>['nullable','date_format:Y-m-d'],
             'semanal_etapa'=>['nullable',Rule::in(['corte','prepintura'])],
             'semanal_estado'=>['nullable',Rule::in(['abierto','cerrado','todos'])],
             'semanal_familia'=>['nullable','integer',Rule::exists(Familia::class,'id')],
@@ -32,7 +32,7 @@ class PlanProduccionController extends Controller
             'semanal_buscar'=>['nullable','string','max:255'],
             'semanal_plan'=>['nullable','integer','min:1','max:4294967295'],
         ]);
-        $semanal['semanal_anio'] = $semanal['semanal_anio'] ?? (int) now()->year;
+        $semanal = array_replace($semanal, \App\Services\PlanificacionSemanal::periodo($semanal));
         $semanal['semanal_etapa'] = $semanal['semanal_etapa'] ?? 'corte';
         $semanal['semanal_estado'] = $semanal['semanal_estado'] ?? 'abierto';
 
