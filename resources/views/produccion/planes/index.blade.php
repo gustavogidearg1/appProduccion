@@ -34,6 +34,9 @@
             <summary class="card-header fw-semibold">Filtros de planes</summary>
             <div class="card-body">
                 <form method="GET" action="{{ route('planes.index') }}">
+                    @foreach($semanal as $clave=>$valor)
+                        @if($valor !== null && $valor !== '')<input type="hidden" name="{{ $clave }}" value="{{ $valor }}">@endif
+                    @endforeach
                     <div class="row g-3 align-items-end">
 
                         <div class="col-md-3">
@@ -143,6 +146,8 @@
                 </form>
             </div>
         </details>
+
+        @include('produccion.planes.planificacion-semanal')
 
         <div class="card shadow-sm">
             <div class="card-body">

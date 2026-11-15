@@ -76,9 +76,9 @@
 
                 <a
                     href="{{ route('dashboard') }}"
-                    class="navbar-brand fw-bold"
+                    class="navbar-brand fw-bold d-inline-flex align-items-center"
                 >
-                    <i class="bi bi-gear-wide-connected me-2"></i>
+                    <img src="{{ asset('logos/ImgLogoCircular-SF-r.png') }}" alt="Comofra" width="44" height="34" class="me-2 flex-shrink-0" style="object-fit:contain;">
                     <span>App Producción</span>
                 </a>
 

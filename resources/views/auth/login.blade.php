@@ -29,6 +29,12 @@
             <div class="card-body p-4">
                 <h4 class="text-center fw-bold mb-4">Ingresar</h4>
 
+                @if (session('session_expired'))
+                    <div class="alert alert-warning" role="alert">
+                        {{ session('session_expired') }}
+                    </div>
+                @endif
+
                 @if (session('status'))
                     <div class="alert alert-success">
                         {{ session('status') }}

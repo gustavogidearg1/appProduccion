@@ -14,5 +14,18 @@ return Application::configure(basePath: dirname(__DIR__))
         //
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        //
+        $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, \Throwable $exception, \Illuminate\Http\Request $request) {
+            if ($response->getStatusCode() !== 419 || $request->expectsJson() || !$request->hasSession()) {
+                return $response;
+            }
+
+            // No reenviar el formulario rechazado ni conservar credenciales.
+            \Illuminate\Support\Facades\Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login', [], 303)
+                ->with('session_expired', 'La sesión o el formulario venció. Ingresá nuevamente. La última operación no se guardó; revisala antes de volver a enviarla.')
+                ->header('Cache-Control', 'no-store, private');
+        });
     })->create();

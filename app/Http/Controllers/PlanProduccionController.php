@@ -22,6 +22,20 @@ class PlanProduccionController extends Controller
 {
     public function index(Request $request)
     {
+        $semanal = $request->validate([
+            'semanal_anio'=>['nullable','integer','between:2000,2100'],
+            'semanal_mes'=>['nullable','integer','between:1,12'],
+            'semanal_etapa'=>['nullable',Rule::in(['corte','prepintura'])],
+            'semanal_estado'=>['nullable',Rule::in(['abierto','cerrado','todos'])],
+            'semanal_familia'=>['nullable','integer',Rule::exists(Familia::class,'id')],
+            'semanal_producto'=>['nullable','integer',Rule::exists(Producto::class,'id')],
+            'semanal_buscar'=>['nullable','string','max:255'],
+            'semanal_plan'=>['nullable','integer','min:1','max:4294967295'],
+        ]);
+        $semanal['semanal_anio'] = $semanal['semanal_anio'] ?? (int) now()->year;
+        $semanal['semanal_etapa'] = $semanal['semanal_etapa'] ?? 'corte';
+        $semanal['semanal_estado'] = $semanal['semanal_estado'] ?? 'abierto';
+
         $etapas = EtapaProduccion::query()
             ->where('alcance', 'unidad')
             ->where('activo', true)
@@ -180,9 +194,11 @@ class PlanProduccionController extends Controller
             $plan->setAttribute('resumen_ventas', $resumenPlan);
         }
 
+        $matrizSemanal = app(\App\Services\PlanificacionSemanal::class)->consultar($semanal, $productosFiltro);
+
         return view(
             'produccion.planes.index',
-            compact('planes', 'filtros', 'etapas', 'familias', 'productosFiltro')
+            compact('planes', 'filtros', 'etapas', 'familias', 'productosFiltro', 'semanal', 'matrizSemanal')
         );
     }
 
