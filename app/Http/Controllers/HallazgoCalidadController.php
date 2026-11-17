@@ -123,6 +123,13 @@ class HallazgoCalidadController extends Controller
         return view('calidad.hallazgos.ver', compact('h'));
     }
 
+    public function informe(Request $q, int $hallazgo)
+    {
+        $h = $this->consulta($q)->with(['autor', 'responsable', 'plan', 'unidad', 'verificador', 'historial.usuario'])->findOrFail($hallazgo);
+        return response()->view('calidad.hallazgos.informe', compact('h'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function actualizar(Request $q, int $hallazgo)
     {
         $this->consulta($q)->findOrFail($hallazgo);

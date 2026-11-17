@@ -53,6 +53,22 @@ class HallazgosCalidadTest extends TestCase
         $this->actingAs($this->usuario(1))->post(route('hallazgos.store'), ['tipo'=>'NC','origen'=>'Producción interna','titulo'=>'Prueba','descripcion'=>'Detalle','responsable_id'=>2])->assertSessionHas('warning');
         $this->assertSame(1, HallazgoCalidad::count());
     }
+    public function test_informe_incluye_datos_y_foto_sin_menu_y_respeta_empresa(): void
+    {
+        $h = $this->registrar();
+        $movimiento = $h->historial()->first();
+        Storage::disk('local')->put('hallazgos/evidencia.jpg', 'foto');
+        $movimiento->update(['foto' => 'hallazgos/evidencia.jpg']);
+        $this->get(route('hallazgos.informe', $h))->assertOk()
+            ->assertSee('Informe de hallazgo de calidad')->assertSee('Soldadura incompleta')
+            ->assertSee('logos/ImgLogoCircular-SF-r.png')->assertSee(route('hallazgos.foto', [$h, $movimiento]))
+            ->assertDontSee('id="menuLateral"', false)->assertDontSee('Guardar seguimiento');
+        $this->actingAs($this->usuario(3))->get(route('hallazgos.informe', $h))->assertNotFound();
+        $this->actingAs($this->usuario(2))->get(route('hallazgos.informe', $h))->assertOk();
+        DB::connection('club_comofra')->table('users')->where('id', 2)->update(['activo' => false]);
+        $this->actingAs($this->usuario(2))->get(route('hallazgos.informe', $h))->assertForbidden();
+    }
+
     private function registrar(): HallazgoCalidad
     {
         $this->actingAs($this->usuario(1))->post(route('hallazgos.store'), ['tipo'=>'NC','origen'=>'Producción interna','titulo'=>'Soldadura incompleta','descripcion'=>'Revisar unión','responsable_id'=>2])->assertRedirect();

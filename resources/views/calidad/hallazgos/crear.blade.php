@@ -2,7 +2,7 @@
 @section('content')
 <h1>Nuevo hallazgo de calidad</h1><p>Podés asociarlo a un plan o chasis, o dejarlo como un hallazgo general de planta.</p>
 @if($errors->any())<div class="alert alert-danger"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-<form class="card card-body" method="post" action="{{ route('hallazgos.store') }}" enctype="multipart/form-data">@csrf
+<form data-procesar-hallazgo class="card card-body" method="post" action="{{ route('hallazgos.store') }}" enctype="multipart/form-data">@csrf
 <div class="row g-3">
 <div class="col-md-3"><label class="form-label">Tipo *</label><select name="tipo" class="form-select">@foreach(\App\Models\HallazgoCalidad::TIPOS as $v=>$n)<option value="{{ $v }}" @selected(old('tipo')===$v)>{{ $n }}</option>@endforeach</select></div>
 <div class="col-md-4"><label class="form-label">Origen *</label><select name="origen" class="form-select">@foreach(\App\Models\HallazgoCalidad::ORIGENES as $n)<option @selected(old('origen')===$n)>{{ $n }}</option>@endforeach</select></div>
@@ -34,4 +34,5 @@ filtro.addEventListener('input', () => { let encontrados = 0; modal.querySelecto
 modal.querySelectorAll('[data-id]').forEach(boton => boton.addEventListener('click', () => { document.getElementById('responsable-id').value = boton.dataset.id; document.getElementById('responsable-nombre').value = boton.dataset.nombre; modal.close(); document.getElementById('buscar-responsable').focus(); }));
 })();
 </script>
+@include('partials.procesando-hallazgo')
 @endsection
