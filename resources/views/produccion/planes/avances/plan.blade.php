@@ -34,6 +34,7 @@
 
     @if ($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     @php
+        $puedePlanificar = auth()->user()->administraAvancesGlobales() && $plan->estado !== 'cancelado';
         $mostrarTodas = request()->query('etapas') === 'todas';
         $ordenEtapas = $etapas->values()->pluck('id')->flip();
         $etapasVisibles = $mostrarTodas
@@ -50,6 +51,16 @@
            class="btn btn-sm {{ $mostrarTodas ? 'btn-primary' : 'btn-outline-primary' }}"
            @if ($mostrarTodas) aria-current="true" @endif>Mostrar todos</a>
     </nav>
+
+    @if ($puedePlanificar && $etapasVisibles->isNotEmpty())
+    <form id="planificacion-plan" method="POST" action="{{ route('planes.avances.planificacion', $plan) }}" class="border rounded p-3 mb-3 bg-light">
+        @csrf
+        @method('PUT')
+        <button type="submit" class="btn btn-primary" id="guardar-planificacion">Guardar toda la planificacion</button>
+        <span class="ms-2 small" id="estado-planificacion" role="status" aria-live="polite">Modifica las fechas y guarda todo con este boton.</span>
+        <p class="small text-muted mb-0 mt-2">Guarda los cambios de Inicio y Fin planificado de las etapas visibles. Las fechas reales se guardan por separado.</p>
+    </form>
+    @endif
 
     <div class="card shadow-sm">
         <div class="card-header">
@@ -91,7 +102,7 @@
                                     }
                                 );
 
-                                $formPlanificacion = 'planificacion-etapa-' . $etapa->id;
+                                $formPlanificacion = 'planificacion-plan';
                                 $formReales = 'reales-etapa-' . $etapa->id;
                                 $posteriores = $avances->filter(fn($a)=>in_array($a->etapa?->codigo,\App\Services\SectoresProduccion::posteriores($etapa->codigo),true) && ($a->estado!=='pendiente' || $a->fecha_inicio || $a->fecha_fin));
                             @endphp
@@ -129,9 +140,9 @@
                                     <input
                                         form="{{ $formPlanificacion }}"
                                         type="date"
-                                        name="fecha_inicio_planificada" @readonly(!auth()->user()->administraAvancesGlobales())
+                                        name="etapas[{{ $etapa->id }}][fecha_inicio_planificada]" data-fecha-planificada data-etapa="{{ $etapa->id }}" aria-label="Inicio planificado de {{ $etapa->nombre }}" @readonly(!$puedePlanificar)
                                         class="form-control form-control-sm"
-                                        value="{{ $avance?->fecha_inicio_planificada?->format('Y-m-d') }}"
+                                        value="{{ old('etapas.'.$etapa->id.'.fecha_inicio_planificada', $avance?->fecha_inicio_planificada?->format('Y-m-d')) }}"
                                     >
                                 </td>
 
@@ -139,9 +150,9 @@
                                     <input
                                         form="{{ $formPlanificacion }}"
                                         type="date"
-                                        name="fecha_fin_planificada" @readonly(!auth()->user()->administraAvancesGlobales())
+                                        name="etapas[{{ $etapa->id }}][fecha_fin_planificada]" data-fecha-planificada data-etapa="{{ $etapa->id }}" aria-label="Fin planificado de {{ $etapa->nombre }}" @readonly(!$puedePlanificar)
                                         class="form-control form-control-sm"
-                                        value="{{ $avance?->fecha_fin_planificada?->format('Y-m-d') }}"
+                                        value="{{ old('etapas.'.$etapa->id.'.fecha_fin_planificada', $avance?->fecha_fin_planificada?->format('Y-m-d')) }}"
                                     >
                                 </td>
 
@@ -155,22 +166,10 @@
 
                                 <td>
                                     @if (auth()->user()->administraAvancesGlobales())
-                                    <form
-                                        id="{{ $formPlanificacion }}"
-                                        method="POST"
-                                        action="{{ route('planes.avances.update', [$plan, $etapa]) }}"
-                                        class="mb-2"
-                                    >
-                                        @csrf
-                                        @method('PUT')
-
-                                        <button
-                                            type="submit"
-                                            class="btn btn-sm btn-outline-primary"
-                                        >
-                                            Guardar planificación
-                                        </button>
-                                    </form>
+                                    @if ($puedePlanificar)
+                                    <input form="{{ $formPlanificacion }}" type="hidden" name="etapas[{{ $etapa->id }}][inicio_original]" value="{{ old('etapas.'.$etapa->id.'.inicio_original', $avance?->fecha_inicio_planificada?->format('Y-m-d')) }}">
+                                    <input form="{{ $formPlanificacion }}" type="hidden" name="etapas[{{ $etapa->id }}][fin_original]" value="{{ old('etapas.'.$etapa->id.'.fin_original', $avance?->fecha_fin_planificada?->format('Y-m-d')) }}">
+                                    @endif
 
                                     <form id="{{ $formReales }}" method="POST" action="{{ route('planes.avances.reales',[$plan,$etapa]) }}" class="mb-2">
                                         @csrf @method('PUT')
@@ -273,4 +272,5 @@
     <div class="alert alert-info small">El Gantt global muestra Corte, Plegado, Mecanizado, Agropartes, Línea de montaje y Prepintura. Planificado y Lanzado conservan sus fechas como seguimiento. Corte y Mecanizado pueden iniciar en paralelo; Montaje requiere Mecanizado y Agropartes completos. Los avances individuales de cada chasis se mantienen por separado.</div>
     </div>
 </div>
+@include('produccion.planes.avances.planificacion-script')
 @endsection

@@ -5,7 +5,7 @@
         <div>
             <h1>{{ $h->tipo }}-{{ $h->numero }} · {{ $h->titulo }}</h1><span
                 class="badge bg-primary">{{ \App\Models\HallazgoCalidad::ESTADOS[$h->estado] }}</span>
-        </div><div class="d-flex gap-2 align-self-start"><a href="{{ route('hallazgos.informe', $h) }}" target="_blank" rel="noopener" class="btn btn-primary">Imprimir / PDF</a><a href="{{ route('hallazgos.index') }}" class="btn btn-outline-secondary align-self-start">Volver</a></div>
+        </div><div class="d-flex gap-2 align-self-start">@if((int) auth()->id() === (int) $h->autor_id && !in_array($h->estado, ['cerrado', 'anulado']))<a href="{{ route('hallazgos.editar', $h) }}" class="btn btn-outline-primary">Editar hallazgo</a>@endif<a href="{{ route('hallazgos.informe', $h) }}" target="_blank" rel="noopener" class="btn btn-primary">Imprimir / PDF</a><a href="{{ route('hallazgos.index') }}" class="btn btn-outline-secondary align-self-start">Volver</a></div>
     </div>
     @if (session('success'))
         <div class="alert alert-success">{{ session('success') }}</div>

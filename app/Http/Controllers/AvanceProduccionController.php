@@ -262,6 +262,70 @@ class AvanceProduccionController extends Controller
         return back()->with('success','Fechas reales guardadas.');
     }
 
+    public function guardarPlanificacion(Request $request, PlanProduccion $plan)
+    {
+        abort_unless($request->user()?->administraAvancesGlobales(), 403, 'No tenes permiso para modificar la planificacion del plan.');
+        abort_if($plan->estado === 'cancelado', 422, 'El plan esta anulado. Reactivalo antes de modificar avances.');
+
+        $datos = $request->validate([
+            'etapas' => ['required', 'array', 'min:1', 'max:100'],
+            'etapas.*' => ['required', 'array:fecha_inicio_planificada,fecha_fin_planificada,inicio_original,fin_original'],
+            'etapas.*.fecha_inicio_planificada' => ['present', 'nullable', 'date_format:Y-m-d'],
+            'etapas.*.fecha_fin_planificada' => ['present', 'nullable', 'date_format:Y-m-d'],
+            'etapas.*.inicio_original' => ['present', 'nullable', 'date_format:Y-m-d'],
+            'etapas.*.fin_original' => ['present', 'nullable', 'date_format:Y-m-d'],
+        ], ['etapas.*.*.date_format' => 'Las fechas de planificacion deben ser fechas validas.']);
+
+        $error = fn ($campo, $mensaje) => throw \Illuminate\Validation\ValidationException::withMessages([$campo => $mensaje]);
+        $filas = $datos['etapas'];
+        foreach (array_keys($filas) as $id) {
+            if (!preg_match('/^[1-9][0-9]*$/', (string) $id)) $error('etapas', 'La lista de etapas no es valida.');
+        }
+        $etapas = EtapaProduccion::whereIn('id', array_keys($filas))->where('alcance', 'plan')->where('activo', true)->get()->keyBy('id');
+        if ($etapas->count() !== count($filas)) $error('etapas', 'Solo se pueden planificar etapas generales activas del plan.');
+
+        // Validar el grupo completo antes de escribir. Las filas sin cambios no se guardan.
+        $modificadas = [];
+        foreach ($filas as $id => $fila) {
+            $inicio = $fila['fecha_inicio_planificada'];
+            $fin = $fila['fecha_fin_planificada'];
+            if ($inicio === $fila['inicio_original'] && $fin === $fila['fin_original']) continue;
+            if ($inicio && $fin && $fin < $inicio) {
+                $error("etapas.$id.fecha_fin_planificada", $etapas[$id]->nombre.': el fin planificado no puede ser anterior al inicio planificado.');
+            }
+            $modificadas[$id] = $fila;
+        }
+
+        $cantidad = \Illuminate\Support\Facades\DB::transaction(function () use ($plan, $modificadas, $etapas, $error) {
+            $actual = PlanProduccion::whereKey($plan->id)->lockForUpdate()->firstOrFail();
+            abort_if($actual->estado === 'cancelado', 422, 'El plan esta anulado. Reactivalo antes de modificar avances.');
+            $avances = $actual->avances()->whereNull('unidad_produccion_id')->whereIn('etapa_id', array_keys($modificadas))->lockForUpdate()->get()->groupBy('etapa_id');
+            foreach ($modificadas as $id => $fila) {
+                $grupo = $avances->get($id, collect());
+                if ($grupo->count() > 1) $error('etapas', $etapas[$id]->nombre.': hay avances duplicados. Revisa esta etapa antes de guardar.');
+                $avance = $grupo->first();
+                if ($avance?->fecha_inicio_planificada?->format('Y-m-d') !== $fila['inicio_original']
+                    || $avance?->fecha_fin_planificada?->format('Y-m-d') !== $fila['fin_original']) {
+                    $error('etapas', $etapas[$id]->nombre.': la planificacion cambio mientras editabas. No se guardo ninguna fecha. Abri el plan en otra pestaña para revisar los cambios antes de recargar.');
+                }
+            }
+            foreach ($modificadas as $id => $fila) {
+                $avance = $avances->get($id)?->first() ?? new AvanceProduccion([
+                    'plan_produccion_id' => $actual->id, 'etapa_id' => $id, 'estado' => 'pendiente',
+                ]);
+                $avance->fill([
+                    'fecha_inicio_planificada' => $fila['fecha_inicio_planificada'],
+                    'fecha_fin_planificada' => $fila['fecha_fin_planificada'],
+                ])->save();
+            }
+            return count($modificadas);
+        });
+
+        return back()->with('success', $cantidad > 0
+            ? "Planificacion guardada: $cantidad etapas actualizadas."
+            : 'No habia cambios en las fechas planificadas.');
+    }
+
     public function updatePlan(
     Request $request,
     PlanProduccion $plan,

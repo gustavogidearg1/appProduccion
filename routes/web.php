@@ -134,6 +134,8 @@ Route::middleware('auth')->group(function () {
         [AvanceProduccionController::class, 'plan']
     )->name('planes.avances');
 
+    Route::put('/planes/{plan}/avances/planificacion', [AvanceProduccionController::class, 'guardarPlanificacion'])->name('planes.avances.planificacion');
+
     Route::put(
         '/planes/{plan}/avances/{etapa}',
         [AvanceProduccionController::class, 'updatePlan']
@@ -325,6 +327,8 @@ Route::middleware('auth')->prefix('calidad/hallazgos')->name('hallazgos.')->grou
     Route::get('/', [\App\Http\Controllers\HallazgoCalidadController::class, 'index'])->name('index');
     Route::get('/nuevo', [\App\Http\Controllers\HallazgoCalidadController::class, 'create'])->name('create');
     Route::post('/', [\App\Http\Controllers\HallazgoCalidadController::class, 'store'])->name('store');
+    Route::get('/{hallazgo}/editar', [\App\Http\Controllers\HallazgoCalidadController::class, 'editar'])->whereNumber('hallazgo')->name('editar');
+    Route::put('/{hallazgo}', [\App\Http\Controllers\HallazgoCalidadController::class, 'guardarEdicion'])->whereNumber('hallazgo')->name('guardar-edicion');
     Route::get('/{hallazgo}/informe', [\App\Http\Controllers\HallazgoCalidadController::class, 'informe'])->whereNumber('hallazgo')->name('informe');
     Route::get('/{hallazgo}', [\App\Http\Controllers\HallazgoCalidadController::class, 'show'])->whereNumber('hallazgo')->name('show');
     Route::post('/{hallazgo}/seguimiento', [\App\Http\Controllers\HallazgoCalidadController::class, 'actualizar'])->whereNumber('hallazgo')->name('actualizar');

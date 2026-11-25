@@ -123,6 +123,85 @@ class HallazgoCalidadController extends Controller
         return view('calidad.hallazgos.ver', compact('h'));
     }
 
+    public function editar(Request $q, int $hallazgo)
+    {
+        $h = $this->consulta($q)->with(['plan', 'unidad', 'responsable', 'historial'])->findOrFail($hallazgo);
+        abort_unless((int) $h->autor_id === (int) $q->user()->id, 403);
+        abort_if(in_array($h->estado, ['cerrado', 'anulado'], true), 409, 'No se puede editar un hallazgo cerrado o anulado.');
+        $usuarios = User::where('company_id', $q->user()->company_id)->where('activo', true)->orderBy('name')->get(['id', 'name', 'email']);
+        return view('calidad.hallazgos.editar', compact('h', 'usuarios'));
+    }
+
+    public function guardarEdicion(Request $q, int $hallazgo)
+    {
+        $h = $this->consulta($q)->findOrFail($hallazgo);
+        abort_unless((int) $h->autor_id === (int) $q->user()->id, 403);
+        $d = $q->validate([
+            'titulo' => 'required|string|max:200', 'descripcion' => 'required|string|max:10000',
+            'origen' => ['required', Rule::in(H::ORIGENES)],
+            'responsable_id' => 'required|integer', 'numero_plan' => 'nullable|integer|min:1',
+            'chasis' => 'nullable|string|max:100', 'motivo' => 'required|string|max:1000', 'version' => 'required|integer',
+        ]);
+        $responsable = User::whereKey($d['responsable_id'])->where('company_id', $q->user()->company_id)->first();
+        if (!$responsable || (!$responsable->activo && (int) $responsable->id !== (int) $h->responsable_id)) {
+            return back()->withInput()->withErrors(['responsable_id' => 'Elegi un responsable activo de la empresa.']);
+        }
+        $plan = !empty($d['numero_plan']) ? PlanProduccion::where('numero', $d['numero_plan'])->first() : null;
+        if (!empty($d['numero_plan']) && !$plan) return back()->withInput()->withErrors(['numero_plan' => 'No existe ese plan.']);
+        $unidad = null;
+        if (!empty($d['chasis'])) {
+            $unidades = UnidadProduccion::where('chasis', $d['chasis'])->when($plan, fn ($c) => $c->whereHas('planProducto', fn ($p) => $p->where('plan_produccion_id', $plan->id)))->limit(2)->get();
+            if ($unidades->count() !== 1) return back()->withInput()->withErrors(['chasis' => 'No se encontro un chasis unico. Revisa el numero e indica el plan.']);
+            $unidad = $unidades->first();
+            $plan = $unidad->planProducto->plan;
+        }
+        $reasignado = false;
+        DB::transaction(function () use ($q, $hallazgo, $d, $plan, $unidad, &$reasignado) {
+            $h = $this->consulta($q)->with(['responsable', 'plan', 'unidad'])->lockForUpdate()->findOrFail($hallazgo);
+            abort_unless((int) $h->autor_id === (int) $q->user()->id, 403);
+            abort_if(in_array($h->estado, ['cerrado', 'anulado'], true), 409, 'No se puede editar un hallazgo cerrado o anulado.');
+            abort_unless((int) $h->historial()->max('id') === (int) $d['version'], 409, 'El hallazgo cambio. Recarga antes de guardar.');
+            $campos = ['titulo' => 'Titulo', 'descripcion' => 'Descripcion', 'origen' => 'Origen', 'responsable_id' => 'Responsable', 'plan_produccion_id' => 'Plan', 'unidad_produccion_id' => 'Chasis'];
+            $valores = collect($d)->only(['titulo', 'descripcion', 'origen', 'responsable_id'])->all() + ['plan_produccion_id' => $plan?->id, 'unidad_produccion_id' => $unidad?->id];
+            $cambios = [];
+            foreach ($campos as $campo => $etiqueta) {
+                if ((string) $h->$campo === (string) $valores[$campo]) continue;
+                $antes = match ($campo) {
+                    'responsable_id' => $h->responsable?->name,
+                    'plan_produccion_id' => $h->plan?->numero,
+                    'unidad_produccion_id' => $h->unidad?->chasis,
+                    default => $h->$campo,
+                };
+                $despues = match ($campo) {
+                    'responsable_id' => User::find($valores[$campo])?->name,
+                    'plan_produccion_id' => $plan?->numero,
+                    'unidad_produccion_id' => $unidad?->chasis,
+                    default => $valores[$campo],
+                };
+                $cambios[] = $etiqueta.': '.($antes ?? 'Sin definir').' → '.($despues ?? 'Sin definir');
+            }
+            if (!$cambios) return;
+            $reasignado = (int) $h->responsable_id !== (int) $d['responsable_id'];
+            $h->fill($valores)->save();
+            $h->historial()->create(['usuario_id' => $q->user()->id, 'accion' => 'edicion', 'estado_anterior' => $h->estado, 'estado_nuevo' => $h->estado,
+                'detalle' => "Edicion del hallazgo. Motivo: ".$d['motivo']."\n".implode("\n", $cambios)]);
+        });
+        $respuesta = redirect()->route('hallazgos.show', $hallazgo)->with('success', 'Datos guardados. Los cambios realizados quedaron registrados en el historial.');
+        if ($reasignado) {
+            $h = $h->fresh(['responsable', 'autor', 'plan', 'unidad']);
+            if (!filter_var($h->responsable?->email, FILTER_VALIDATE_EMAIL)) return $respuesta->with('warning', 'El cambio se guardo, pero el nuevo responsable no tiene un correo valido.');
+            try {
+                $copias = collect(config('hallazgos.copias', []))->push($h->autor?->email)->filter(fn ($email) => filter_var($email, FILTER_VALIDATE_EMAIL))->reject(fn ($email) => strcasecmp($email, $h->responsable->email) === 0)->unique()->values()->all();
+                Mail::to($h->responsable->email)->cc($copias)->send(new HallazgoAsignado($h));
+                if (in_array(config('mail.default'), ['log', 'array'], true)) return $respuesta->with('warning', 'El cambio se guardo; el aviso esta en modo de prueba y no se envio.');
+            } catch (\Throwable $e) {
+                report($e);
+                return $respuesta->with('warning', 'El cambio se guardo, pero no se pudo enviar el aviso al nuevo responsable.');
+            }
+        }
+        return $respuesta;
+    }
+
     public function informe(Request $q, int $hallazgo)
     {
         $h = $this->consulta($q)->with(['autor', 'responsable', 'plan', 'unidad', 'verificador', 'historial.usuario'])->findOrFail($hallazgo);

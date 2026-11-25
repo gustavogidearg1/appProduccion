@@ -69,6 +69,47 @@ class HallazgosCalidadTest extends TestCase
         $this->actingAs($this->usuario(2))->get(route('hallazgos.informe', $h))->assertForbidden();
     }
 
+    public function test_edicion_exclusiva_del_autor_con_historial_y_control_de_version(): void
+    {
+        $h = $this->registrar();
+        $datos = ['titulo'=>'Titulo corregido', 'descripcion'=>'Descripcion corregida', 'origen'=>$h->origen, 'responsable_id'=>2, 'motivo'=>'Corregir detalle de la falla', 'version'=>$h->historial()->max('id')];
+        $this->get(route('hallazgos.show', $h))->assertSee('Editar hallazgo');
+        $this->get(route('hallazgos.editar', $h))->assertOk()->assertSee('Motivo de la modificacion');
+        $this->actingAs($this->usuario(2))->get(route('hallazgos.editar', $h))->assertForbidden();
+        $this->put(route('hallazgos.guardar-edicion', $h), $datos)->assertForbidden();
+        $this->actingAs($this->usuario(3))->get(route('hallazgos.editar', $h))->assertNotFound();
+        $this->actingAs($this->usuario(1))->put(route('hallazgos.guardar-edicion', $h), array_replace($datos, ['motivo'=>'']))->assertSessionHasErrors('motivo');
+        $this->put(route('hallazgos.guardar-edicion', $h), $datos)->assertRedirect(route('hallazgos.show', $h));
+        $this->assertSame('Titulo corregido', $h->fresh()->titulo);
+        $this->assertSame('abierto', $h->fresh()->estado);
+        $this->assertSame(2, $h->historial()->count());
+        $mov = $h->historial()->reorder('id', 'desc')->first();
+        $this->assertSame('edicion', $mov->accion);
+        $this->assertStringContainsString('Soldadura incompleta', $mov->detalle);
+        $this->assertStringContainsString('Corregir detalle de la falla', $mov->detalle);
+        $this->put(route('hallazgos.guardar-edicion', $h), $datos)->assertStatus(409);
+        foreach (['cerrado', 'anulado'] as $estado) {
+            $h->update(['estado'=>$estado]);
+            $this->get(route('hallazgos.editar', $h))->assertStatus(409);
+            $this->put(route('hallazgos.guardar-edicion', $h), $datos)->assertStatus(409);
+            $this->get(route('hallazgos.show', $h))->assertDontSee('Editar hallazgo');
+        }
+    }
+
+    public function test_reasignacion_en_edicion_notifica_y_no_admite_otra_empresa(): void
+    {
+        $h = $this->registrar();
+        Mail::fake();
+        $datos = ['titulo'=>$h->titulo, 'descripcion'=>$h->descripcion, 'origen'=>$h->origen, 'responsable_id'=>3, 'motivo'=>'Reasignar', 'version'=>$h->historial()->max('id')];
+        $this->put(route('hallazgos.guardar-edicion', $h), $datos)->assertSessionHasErrors('responsable_id');
+        $this->assertSame(2, (int) $h->fresh()->responsable_id);
+        $datos['responsable_id'] = 1;
+        $this->put(route('hallazgos.guardar-edicion', $h), $datos)->assertRedirect();
+        $this->assertSame(1, (int) $h->fresh()->responsable_id);
+        Mail::assertSent(HallazgoAsignado::class, fn ($m) => $m->hasTo('u1@example.test') && $m->hasCc('industrial@comofrasrl.com.ar'));
+        Mail::assertSentCount(1);
+    }
+
     private function registrar(): HallazgoCalidad
     {
         $this->actingAs($this->usuario(1))->post(route('hallazgos.store'), ['tipo'=>'NC','origen'=>'Producción interna','titulo'=>'Soldadura incompleta','descripcion'=>'Revisar unión','responsable_id'=>2])->assertRedirect();
