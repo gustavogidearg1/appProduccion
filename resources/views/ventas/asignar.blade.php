@@ -29,6 +29,7 @@
         </a>
     </div>
 
+    @if ($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <div class="card shadow-sm">
         <div class="card-header">
             <h4 class="mb-0">Unidades disponibles</h4>
@@ -43,6 +44,7 @@
                             <th>Estado</th>
                             <th>Disponibilidad</th>
                             <th>Entrega estimada</th>
+                            <th>Color</th>
                             <th>Acción</th>
                         </tr>
                     </thead>
@@ -82,8 +84,19 @@
                                     @include('planificacion.estimacion', ['estimacion'=>$estimacion])
                                 </td>
 
+                                <td style="min-width:230px">
+                                    @include('ventas.color-unidad', [
+                                        'unidadColor'=>$unidad,
+                                        'nombreColor'=>'color',
+                                        'nombreOriginal'=>'color_original',
+                                        'colorElegido'=>(string) old('unidad_produccion_id') === (string) $unidad->id ? old('color') : null,
+                                        'colorOriginal'=>(string) old('unidad_produccion_id') === (string) $unidad->id ? old('color_original') : $unidad->color,
+                                        'formColor'=>'asignar-unidad-'.$unidad->id,
+                                    ])
+                                </td>
                                 <td>
                                     <form
+                                        id="asignar-unidad-{{ $unidad->id }}"
                                         method="POST"
                                         action="{{ route(
                                             'ventas.detalles.asignar.store',
@@ -110,7 +123,7 @@
                         @empty
                             <tr>
                                 <td
-                                    colspan="5"
+                                    colspan="6"
                                     class="text-center text-muted py-4"
                                 >
                                     No hay unidades disponibles para este

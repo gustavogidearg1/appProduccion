@@ -201,6 +201,7 @@
                                                     @if ($asignacion->unidad)
                                                         @php($estimacion = $asignacion->unidad->estimacion_entrega)
                                                         <div class="small">Etapa: {{ $estimacion['excluida'] ? $estimacion['texto'] : $estimacion['etapa'] }}</div>
+                                                        <div class="small"><strong>Color:</strong> {{ $asignacion->unidad->color ?: 'Sin definir' }}</div>
                                                         <div class="small d-none d-print-block">
                                                             Entrega estimada: {{ $estimacion['fecha'] ? \Carbon\Carbon::parse($estimacion['fecha'])->format('d/m/Y') : '—' }}
                                                         </div>
@@ -284,5 +285,13 @@
             </div>
         </div>
 
-    </div>
+        @php($cambiosColor = $venta->historial()->where('accion','color_actualizado')->get())
+    @if ($cambiosColor->isNotEmpty())
+    <details class="card mt-4"><summary class="card-header">Cambios de color desde Ventas</summary><div class="card-body">
+    @foreach ($cambiosColor as $cambio)
+    <div class="border-bottom py-2"><strong>Chasis {{ $cambio->datos['chasis'] ?? '-' }}</strong>: {{ $cambio->valor_anterior ?: 'Sin definir' }} → {{ $cambio->valor_nuevo }}<div class="small text-muted">{{ $cambio->created_at->format('d/m/Y H:i') }} · {{ $cambio->datos['responsable'] ?? 'Usuario' }}</div></div>
+    @endforeach
+    </div></details>
+    @endif
+</div>
 @endsection

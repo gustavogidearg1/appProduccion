@@ -73,6 +73,7 @@ class TableroProduccionController extends Controller {
                 'etapa' => ['nullable','string','max:100'],
                 'comercial' => ['nullable','in:stock,con_cliente'],
                 'mostrar_entregadas' => ['nullable','boolean'],
+                'en_terceros' => ['nullable','boolean'],
             ]);
             $relaciones[] = 'planProductos.unidadesProduccion.cliente';
             $relaciones[] = 'planProductos.unidadesProduccion.avances.etapa';
@@ -101,6 +102,13 @@ class TableroProduccionController extends Controller {
                 || mb_stripos((string) $valor, $filtros[$clave]) !== false;
             $numeroPlan = $filtros['numero_plan'] ?? null;
             $planesBuscados = $numeroPlan ? $planesTodos->where('numero', (int) $numeroPlan) : $planesTodos;
+            $ejecucionesTerceros = fn ($plan) => $plan->avances->filter(fn ($a) => !$a->unidad_produccion_id
+                && $a->modalidad_ejecucion === 'tercero' && $a->etapa?->activo && $a->etapa?->alcance === 'plan'
+                && in_array($a->etapa?->codigo, \App\Services\SectoresProduccion::CODIGOS, true));
+            if (!empty($filtros['en_terceros'])) {
+                $planesBuscados = $planesBuscados->filter(fn ($plan) => $plan->estado !== 'cancelado'
+                    && $ejecucionesTerceros($plan)->contains(fn ($a) => \App\Services\EjecucionTerceros::enTerceros($a)));
+            }
             $totales=['planes'=>$planesBuscados->count(),'unidades'=>0,'con_venta'=>0,'reservadas'=>0,'asignadas'=>0,'demoras'=>0,'sin_unidades'=>0];
             foreach($planesBuscados as $plan){
                 $unidades=collect();$ventas=['reservadas'=>0,'asignadas'=>0,'total'=>0];$estados=[];
@@ -127,7 +135,9 @@ class TableroProduccionController extends Controller {
                             || ($comercial === 'con_cliente' && !$asignacion && !$cliente)) {
                             continue;
                         }
-                        $conteos[$nombre]=($conteos[$nombre]??0)+1;
+                        if ($plan->estado !== 'cancelado' && $unidad->estado !== 'cancelada') {
+                            $conteos[$nombre][$plan->id] = true;
+                        }
                         if ($etapaElegida && $nombre !== $etapaElegida) {
                             continue;
                         }
@@ -157,13 +167,14 @@ class TableroProduccionController extends Controller {
                 $descripcion=$plan->observaciones ?: $plan->planProductos->map(fn($l)=>($l->producto?->nombre??'Producto no disponible').' × '.number_format((float)$l->cantidad,0,',','.'))->implode(' · ');
                 $plan->setAttribute('tablero',['unidades'=>$unidades->count(),'ventas'=>$ventas,'estados'=>$estados,
                     'coincidencias'=>$filtraUnidades ? $unidades : collect(),
+                    'terceros'=>$plan->estado === 'cancelado' ? collect() : $ejecucionesTerceros($plan),
                     'general'=>$general?->etapa?->nombre ?? 'Planificado','descripcion'=>$descripcion ?: 'Sin descripción ni productos']);
             }
             $tarjetas=[];
             foreach($etapas as $etapa){
-                if(isset($conteos[$etapa->nombre])){$tarjetas[]=['nombre'=>$etapa->nombre,'cantidad'=>$conteos[$etapa->nombre],'orden'=>$etapa->orden];unset($conteos[$etapa->nombre]);}
+                if(isset($conteos[$etapa->nombre])){$tarjetas[]=['nombre'=>$etapa->nombre,'cantidad'=>count($conteos[$etapa->nombre]),'orden'=>$etapa->orden];unset($conteos[$etapa->nombre]);}
             }
-            foreach($conteos as $nombre=>$cantidad)$tarjetas[]=['nombre'=>$nombre,'cantidad'=>$cantidad,'orden'=>99];
+            foreach($conteos as $nombre=>$planesEtapa)$tarjetas[]=['nombre'=>$nombre,'cantidad'=>count($planesEtapa),'orden'=>99];
             $planesVisibles = $planesBuscados->filter(fn ($plan) => $plan->tablero['unidades'] > 0
                 || (!$filtraUnidades && ($numeroPlan || $plan->planProductos->every(fn ($linea) => $linea->unidadesProduccion->isEmpty()))));
             $pagina=max(1,$r->integer('page',1));

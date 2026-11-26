@@ -282,7 +282,7 @@ class VentaController extends Controller
             'producto_id' => $productoSeleccionado?->id,
             'unidad_produccion_id' => $unidadSeleccionada?->id,
             'cantidad' => 1,
-            'precio_unitario' => '',
+            'precio_unitario' => 1,
         ]]);
         $unidadesFormulario = UnidadProduccion::query()
             ->whereIn('id', collect($detallesIniciales)->pluck('unidad_produccion_id')->filter())
@@ -291,11 +291,15 @@ class VentaController extends Controller
         $estimador = new \App\Services\EstimadorEntrega();
         foreach ($unidadesFormulario as $unidadFormulario) {
             $unidadFormulario->setAttribute('estimacion_entrega', $estimador->calcular($unidadFormulario));
+            $unidadFormulario->setAttribute('color_venta_editable', \App\Services\ColorVenta::editable($unidadFormulario));
         }
+
+        $colores = DB::connection('cotizador')->table('colores')->orderBy('nombre')->get(['nombre','descripcion']);
 
         return view('ventas.create', compact(
             'clientes',
             'productos',
+            'colores',
             'productoSeleccionado',
             'unidadSeleccionada',
             'detallesIniciales',
@@ -354,6 +358,9 @@ class VentaController extends Controller
                 'min:0.01',
             ],
 
+            'detalles.*.color' => ['nullable','string','max:100', Rule::exists('cotizador.colores','nombre')],
+            'detalles.*.color_original' => ['nullable','string','max:100'],
+
             'detalles.*.precio_unitario' => [
                 'required',
                 'numeric',
@@ -411,6 +418,10 @@ class VentaController extends Controller
                     }
                 }
 
+                if (!$unidad && !empty($detalle['color'])) {
+                    throw ValidationException::withMessages(["detalles.$indice.color"=>'Asigna un chasis antes de indicar su color.']);
+                }
+
                 $ventaDetalle = $venta->detalles()->create([
                     'producto_id' => $detalle['producto_id'],
                     'cantidad' => $cantidad,
@@ -419,6 +430,7 @@ class VentaController extends Controller
                 ]);
 
                 if ($unidad) {
+                    \App\Services\ColorVenta::aplicar($unidad, $detalle['color'] ?? null, $detalle['color_original'] ?? null, $venta, $ventaDetalle->id, $usuarioId, "detalles.$indice.color");
                     VentaAsignacion::create([
                         'venta_detalle_id' => $ventaDetalle->id,
                         'unidad_produccion_id' => $unidad->id,

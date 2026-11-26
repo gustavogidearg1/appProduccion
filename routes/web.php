@@ -134,6 +134,7 @@ Route::middleware('auth')->group(function () {
         [AvanceProduccionController::class, 'plan']
     )->name('planes.avances');
 
+    Route::put('/planes/{plan}/avances/{etapa}/ejecucion', [AvanceProduccionController::class, 'guardarEjecucion'])->name('planes.avances.ejecucion');
     Route::put('/planes/{plan}/avances/planificacion', [AvanceProduccionController::class, 'guardarPlanificacion'])->name('planes.avances.planificacion');
 
     Route::put(

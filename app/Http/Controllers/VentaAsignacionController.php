@@ -56,11 +56,14 @@ class VentaAsignacionController extends Controller
         $estimador = new \App\Services\EstimadorEntrega();
         foreach ($unidades as $unidadDisponible) {
             $unidadDisponible->setAttribute('estimacion_entrega', $estimador->calcular($unidadDisponible));
+            $unidadDisponible->setAttribute('color_venta_editable', \App\Services\ColorVenta::editable($unidadDisponible));
         }
+
+        $colores = DB::connection('cotizador')->table('colores')->orderBy('nombre')->get(['nombre','descripcion']);
 
         return view(
             'ventas.asignar',
-            compact('ventaDetalle', 'unidades')
+            compact('ventaDetalle', 'unidades', 'colores')
         );
     }
 
@@ -74,6 +77,9 @@ class VentaAsignacionController extends Controller
                 'integer',
                 'exists:unidades_produccion,id',
             ],
+
+            'color' => ['nullable','string','max:100', \Illuminate\Validation\Rule::exists('cotizador.colores','nombre')],
+            'color_original' => ['nullable','string','max:100'],
 
             'observaciones' => [
                 'nullable',
@@ -135,6 +141,8 @@ class VentaAsignacionController extends Controller
                     'La unidad ya fue asignada a otra venta.'
                 );
             }
+
+            \App\Services\ColorVenta::aplicar($unidad, $datos['color'] ?? null, $datos['color_original'] ?? null, $ventaDetalle->venta, $ventaDetalle->id, $usuarioId, 'color');
 
             VentaAsignacion::create([
                 'venta_detalle_id' => $ventaDetalle->id,

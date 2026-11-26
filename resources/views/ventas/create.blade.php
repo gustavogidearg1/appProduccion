@@ -38,31 +38,12 @@
                 <div class="row g-3">
 
                     <div class="col-md-4">
-                        <label for="cliente_id" class="form-label">
-                            Cliente
-                        </label>
-
-                        <select
-                            name="cliente_id"
-                            id="cliente_id"
-                            class="form-select"
-                            required
-                        >
-                            <option value="">
-                                Seleccionar cliente
-                            </option>
-
-                            @foreach ($clientes as $cliente)
-                                <option
-                                    value="{{ $cliente->id }}"
-                                    @selected(
-                                        old('cliente_id') == $cliente->id
-                                    )
-                                >
-                                    {{ $cliente->nombre }}
-                                </option>
-                            @endforeach
-                        </select>
+                        <x-buscador-clientes
+                            :clientes="$clientes"
+                            :seleccion="old('cliente_id')"
+                            :solo-icono="true"
+                            :obligatorio="true"
+                        />
                     </div>
 
                     <div class="col-md-4">
@@ -176,6 +157,14 @@
 
                                 @if ($unidadFila)
                                     <p class="text-muted">Chasis seleccionado: <strong>{{ $unidadFila->chasis }}</strong></p>
+                                    @include('ventas.color-unidad', [
+                                        'unidadColor'=>$unidadFila,
+                                        'nombreColor'=>'detalles['.$indice.'][color]',
+                                        'nombreOriginal'=>'detalles['.$indice.'][color_original]',
+                                        'colorElegido'=>old('detalles.'.$indice.'.color'),
+                                        'colorOriginal'=>old('detalles.'.$indice.'.color_original', $unidadFila->color),
+                                        'formColor'=>null,
+                                    ])
                                     <div class="border rounded bg-light p-2 mb-3">
                                         <strong>Entrega estimada actual</strong>
                                         @include('planificacion.estimacion', ['estimacion'=>$unidadFila->estimacion_entrega])
@@ -218,7 +207,7 @@
                                     class="form-control"
                                     min="0"
                                     step="0.01"
-                                    value="{{ $detalleInicial['precio_unitario'] ?? '' }}"
+                                    value="{{ $detalleInicial['precio_unitario'] ?? 1 }}"
                                     required
                                 >
                             </div>
@@ -266,7 +255,7 @@
 <div class="d-flex flex-wrap gap-2"><div class="form-control bg-light venta-producto-resumen" style="width:auto;flex:1;min-width:160px" aria-live="polite">Seleccionar producto</div><button type="button" class="btn btn-outline-primary buscar-producto"><i class="bi bi-search me-1"></i>Buscar producto</button></div>
 <div class="small text-danger error-producto" role="alert"></div></div>
 <div class="col-md-2"><label class="form-label">Cantidad</label><input type="number" name="detalles[__INDEX__][cantidad]" class="form-control" min="0.01" step="0.01" value="1" required></div>
-<div class="col-md-3"><label class="form-label">Precio unitario</label><input type="number" name="detalles[__INDEX__][precio_unitario]" class="form-control" min="0" step="0.01" required></div>
+<div class="col-md-3"><label class="form-label">Precio unitario</label><input type="number" name="detalles[__INDEX__][precio_unitario]" class="form-control" min="0" step="0.01" value="1" required></div>
 <div class="col-md-2"><button type="button" class="btn btn-outline-danger w-100 quitar-producto">Quitar</button></div>
 </div></div>
 </template>

@@ -90,6 +90,7 @@
                             <label class="form-check-label" for="mostrar-entregadas">Mostrar entregadas</label>
                         </div>
                     </div>
+                    <div class="col-md-3"><div class="form-check mb-2"><input type="checkbox" class="form-check-input" name="en_terceros" id="en-terceros-tablero" value="1" @checked(!empty($filtros['en_terceros']))><label class="form-check-label" for="en-terceros-tablero">En terceros</label></div><small class="text-muted">Con envio o en proceso, sin recepcion registrada.</small></div>
                     <div class="col-md-3 d-flex gap-2"><button class="btn btn-primary">Aplicar</button><a
                             href="{{ route('dashboard') }}" class="btn btn-outline-secondary">Limpiar</a></div>
                     <p class="small text-muted mb-0">El estado filtra todo el tablero. Las fechas cambian solo la ventana
@@ -97,9 +98,10 @@
                 </div>
             </form>
         </details>
-        <p class="small text-muted">Cada chasis se cuenta una sola vez en su etapa actual. Hasta iniciar un avance
-            individual, se usa la etapa general del plan. Las ventas anuladas y las asignaciones liberadas no cuentan como
-            compromiso comercial.</p>
+        <p class="small text-muted">Los contadores muestran planes distintos por etapa: un plan con varios chasis en Corte cuenta como un solo plan en Corte.
+            Si sus chasis estan en etapas diferentes, el mismo plan puede aparecer en mas de una etapa; los contadores no se suman como un total de planes.
+            Se excluyen los planes anulados y las unidades canceladas. El detalle de abajo sigue mostrando las unidades de cada plan.
+            Hasta iniciar un avance individual, se usa la etapa general del plan. Las ventas anuladas y las asignaciones liberadas no cuentan como compromiso comercial.</p>
         @php
             $grupos = [
                 'Planeado / Lanzado' => ['Planificado', 'Planificada', 'Lanzado'],
@@ -134,7 +136,7 @@
                                         href="{{ route('dashboard', $seleccionada ? $filtrosTarjeta : $filtrosTarjeta + ['etapa' => $nombre]) }}#resultados-tablero">
                                         {{ $nombre }}
                                         <span
-                                            class="badge rounded-pill {{ $seleccionada ? 'bg-light text-dark' : 'bg-secondary' }}">{{ $tarjeta['cantidad'] }}</span>
+                                            class="badge rounded-pill {{ $seleccionada ? 'bg-light text-dark' : 'bg-secondary' }}">{{ $tarjeta['cantidad'] }} {{ $tarjeta['cantidad'] === 1 ? 'plan' : 'planes' }}</span>
                                     </a>
                                 @endforeach
                             </div>
@@ -325,6 +327,12 @@
                                         {{ $cantidad }}</span> @empty<span class="text-muted">Sin unidades ·
                                             {{ $plan->tablero['general'] }}</span>
                                     @endforelse
+                                    @foreach ($plan->tablero['terceros'] as $ejecucion)
+                                        <div class="mt-2 small"><span class="badge" style="background:#6f42c1;color:white">{{ $ejecucion->etapa->nombre }} · Tercero</span><div>{{ $ejecucion->proveedor_tercero }}</div>
+                                        <div class="text-muted">{{ $ejecucion->tercero_recepcion ? 'Recibido el '.$ejecucion->tercero_recepcion->format('d/m/Y') : (\App\Services\EjecucionTerceros::enTerceros($ejecucion) ? 'En terceros' : 'Por enviar') }}</div>
+                                        @if ($ejecucion->tercero_retorno_previsto)<div @class(['text-danger'=>!$ejecucion->tercero_recepcion && $ejecucion->tercero_retorno_previsto->format('Y-m-d') < $hoy->format('Y-m-d')])>Retorno: {{ $ejecucion->tercero_retorno_previsto->format('d/m/Y') }}</div>@endif
+                                        </div>
+                                    @endforeach
                                 </td>
                                 <td style="min-width:170px"><strong>Con venta: {{ $plan->tablero['ventas']['total'] }} /
                                         {{ $plan->tablero['unidades'] }}</strong>

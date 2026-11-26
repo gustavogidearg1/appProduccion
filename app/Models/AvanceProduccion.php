@@ -23,7 +23,9 @@ class AvanceProduccion extends Model
         'finalizado_por',
         'observaciones',
         'fecha_inicio_planificada',
-        'fecha_fin_planificada'
+        'fecha_fin_planificada',
+        'modalidad_ejecucion', 'proveedor_tercero', 'tercero_envio',
+        'tercero_retorno_previsto', 'tercero_recepcion', 'tercero_observaciones',
     ];
 
     protected $casts = [
@@ -36,6 +38,9 @@ class AvanceProduccion extends Model
         'fecha_fin' => 'datetime',
         'fecha_inicio_planificada' => 'datetime',
         'fecha_fin_planificada' => 'datetime',
+        'tercero_envio' => 'date',
+        'tercero_retorno_previsto' => 'date',
+        'tercero_recepcion' => 'date',
     ];
 
     public function etapa(): BelongsTo

@@ -204,9 +204,11 @@ class AvanceProduccionController extends Controller
         $versionReales = hash('sha256', json_encode($avances->sortBy('id')->map(fn($a)=>$a->getRawOriginal())->values()->all()));
         $correccionesPlan = \Illuminate\Support\Facades\DB::table('avances_plan_correcciones')->where('plan_produccion_id',$plan->id)->join('etapas_produccion','etapas_produccion.id','=','avances_plan_correcciones.etapa_id')->select('avances_plan_correcciones.*','etapas_produccion.nombre as etapa_nombre')->orderByDesc('avances_plan_correcciones.id')->paginate(20);
 
+        $historialTerceros = \Illuminate\Support\Facades\DB::table('avances_plan_terceros_historial')->where('plan_produccion_id', $plan->id)->orderByDesc('id')->paginate(10, ['*'], 'pagina_terceros');
+
         return view(
             'produccion.planes.avances.plan',
-            compact('plan', 'etapas', 'avances', 'versionReales', 'correccionesPlan')
+            compact('plan', 'etapas', 'avances', 'versionReales', 'correccionesPlan', 'historialTerceros')
         );
     }
 
@@ -260,6 +262,48 @@ class AvanceProduccionController extends Controller
                 'responsable'=>auth()->user()?->name ?? 'Usuario autenticado','usuario_id'=>$usuario,'anterior'=>json_encode($antes),'nuevo'=>json_encode($nuevo),'created_at'=>now(),'updated_at'=>now()]);
         });
         return back()->with('success','Fechas reales guardadas.');
+    }
+
+    public function guardarEjecucion(Request $request, PlanProduccion $plan, EtapaProduccion $etapa)
+    {
+        abort_unless($request->user()?->administraAvancesGlobales(), 403);
+        abort_if($plan->estado === 'cancelado', 422, 'El plan esta anulado.');
+        abort_unless($etapa->activo && $etapa->alcance === 'plan' && in_array($etapa->codigo, \App\Services\SectoresProduccion::CODIGOS, true), 404);
+        $d = $request->validate([
+            'modalidad_ejecucion' => ['required', 'in:interno,tercero'],
+            'proveedor_tercero' => ['exclude_unless:modalidad_ejecucion,tercero', 'required', 'string', 'max:200'],
+            'tercero_envio' => ['exclude_unless:modalidad_ejecucion,tercero', 'nullable', 'date_format:Y-m-d', 'before_or_equal:'.today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d')],
+            'tercero_retorno_previsto' => ['exclude_unless:modalidad_ejecucion,tercero', 'nullable', 'date_format:Y-m-d'],
+            'tercero_recepcion' => ['exclude_unless:modalidad_ejecucion,tercero', 'nullable', 'date_format:Y-m-d', 'before_or_equal:'.today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d')],
+            'tercero_observaciones' => ['exclude_unless:modalidad_ejecucion,tercero', 'nullable', 'string', 'max:5000'],
+            'version_ejecucion' => ['required', 'string', 'size:64'],
+        ]);
+        $error = fn ($campo, $mensaje) => throw \Illuminate\Validation\ValidationException::withMessages([$campo=>$mensaje]);
+        if (!empty($d['tercero_recepcion']) && empty($d['tercero_envio'])) $error('tercero_envio', 'Indica la fecha de envio antes de registrar la recepcion.');
+        foreach (['tercero_retorno_previsto','tercero_recepcion'] as $campo) {
+            if (!empty($d[$campo]) && !empty($d['tercero_envio']) && $d[$campo] < $d['tercero_envio']) $error($campo, 'El retorno o la recepcion no pueden ser anteriores al envio.');
+        }
+        $valores = array_fill_keys(\App\Services\EjecucionTerceros::CAMPOS, null);
+        $valores['modalidad_ejecucion'] = $d['modalidad_ejecucion'];
+        if ($d['modalidad_ejecucion'] === 'tercero') foreach (\App\Services\EjecucionTerceros::CAMPOS as $campo) $valores[$campo] = $d[$campo] ?? null;
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request, $plan, $etapa, $d, $valores, $error) {
+            $actual = PlanProduccion::whereKey($plan->id)->lockForUpdate()->firstOrFail();
+            abort_if($actual->estado === 'cancelado', 422, 'El plan esta anulado.');
+            $avances = $actual->avances()->whereNull('unidad_produccion_id')->where('etapa_id', $etapa->id)->lockForUpdate()->get();
+            if ($avances->count() > 1) $error('ejecucion', 'Hay avances duplicados para esta etapa. Revisalos antes de guardar.');
+            $avance = $avances->first();
+            if (!hash_equals(\App\Services\EjecucionTerceros::version($avance), $d['version_ejecucion'])) $error('ejecucion', 'La ejecucion de esta etapa cambio mientras editabas. Recarga antes de volver a guardar.');
+            $antes = \App\Services\EjecucionTerceros::datos($avance);
+            if ($antes === $valores) return;
+            $avance ??= new AvanceProduccion(['plan_produccion_id'=>$actual->id,'etapa_id'=>$etapa->id,'estado'=>'pendiente']);
+            $avance->fill($valores)->save();
+            \Illuminate\Support\Facades\DB::table('avances_plan_terceros_historial')->insert([
+                'plan_produccion_id'=>$actual->id,'etapa_id'=>$etapa->id,'usuario_id'=>$request->user()->id,
+                'responsable'=>$request->user()->name,'anterior'=>json_encode($antes),'nuevo'=>json_encode($valores),
+                'created_at'=>now(),'updated_at'=>now(),
+            ]);
+        });
+        return back()->with('success', 'Ejecucion guardada para la etapa completa del plan. Las fechas reales y el estado productivo se conservan.');
     }
 
     public function guardarPlanificacion(Request $request, PlanProduccion $plan)

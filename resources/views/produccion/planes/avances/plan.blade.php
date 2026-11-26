@@ -114,6 +114,19 @@
 
                                 <td class="fw-semibold">
                                     {{ $etapa->nombre }}
+                                    @if (in_array($etapa->codigo, \App\Services\SectoresProduccion::CODIGOS, true))
+                                        <div class="mt-1">
+                                        @if ($avance?->modalidad_ejecucion === 'tercero')
+                                            <span class="badge" style="background:#6f42c1;color:white">Tercero</span>
+                                            <div class="small fw-normal">{{ $avance->proveedor_tercero }}</div>
+                                            <div class="small fw-normal text-muted">{{ $avance->tercero_recepcion ? 'Recibido el '.$avance->tercero_recepcion->format('d/m/Y') : (\App\Services\EjecucionTerceros::enTerceros($avance) ? 'En terceros' : 'Por enviar') }}</div>
+                                            @if ($avance->tercero_retorno_previsto)<div class="small fw-normal">Retorno: {{ $avance->tercero_retorno_previsto->format('d/m/Y') }}</div>@endif
+                                        @else
+                                            <span class="badge bg-secondary">Interno</span>
+                                        @endif
+                                        @if ($puedePlanificar)<button type="button" class="btn btn-sm btn-outline-secondary mt-1" onclick="document.getElementById('ejecucion-{{ $etapa->id }}').showModal()">Interno / Tercero</button>@endif
+                                        </div>
+                                    @endif
                                 </td>
 
                                 <td>
@@ -252,6 +265,12 @@
         </div>
     </div>
 
+@if ($puedePlanificar)
+    @foreach ($etapasVisibles->whereIn('codigo', \App\Services\SectoresProduccion::CODIGOS) as $etapa)
+        @include('produccion.planes.avances.ejecucion-terceros', ['avance' => $avances->get($etapa->id)])
+    @endforeach
+@endif
+@include('produccion.planes.avances.historial-terceros')
 <div class="card mt-4"><div class="card-header">Historial de correcciones reales del plan</div><div class="card-body">
 @forelse ($correccionesPlan as $correccion)
 @php

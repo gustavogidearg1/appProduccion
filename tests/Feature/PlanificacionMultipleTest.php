@@ -25,6 +25,7 @@ class PlanificacionMultipleTest extends TestCase
             $t->text('observaciones')->nullable(); $t->timestamps();
         });
         Schema::create('avances_plan_correcciones', function ($t) { $t->id(); $t->integer('plan_produccion_id'); $t->integer('etapa_id'); $t->timestamps(); });
+        (require base_path('database/migrations/2026_11_26_120000_add_terceros_to_avances_plan.php'))->up();
         $this->usuario = \Mockery::mock(User::class)->makePartial();
         $this->usuario->setRawAttributes(['id'=>1, 'activo'=>true, 'name'=>'Planificador']);
         $this->usuario->shouldReceive('administraAvancesGlobales')->andReturn(true)->byDefault();
@@ -142,4 +143,76 @@ class PlanificacionMultipleTest extends TestCase
             ->assertSee('value="2026-12-01"', false)->assertSee('name="etapas[2][fecha_fin_planificada]"', false)
             ->assertSee('Guardar fechas reales')->assertDontSee('Guardar planificación');
     }
+    private function ejecucion(array $extra=[]): array
+    {
+        $avance = AvanceProduccion::where('plan_produccion_id',$this->plan->id)->whereNull('unidad_produccion_id')->where('etapa_id',1)->first();
+        return $extra + ['modalidad_ejecucion'=>'tercero','proveedor_tercero'=>'Proveedor X',
+            'tercero_envio'=>today(\App\Services\EstimadorEntrega::ZONA)->subDays(2)->format('Y-m-d'),
+            'tercero_retorno_previsto'=>today(\App\Services\EstimadorEntrega::ZONA)->addDays(3)->format('Y-m-d'),
+            'version_ejecucion'=>\App\Services\EjecucionTerceros::version($avance)];
+    }
+
+    public function test_terceriza_etapa_completa_con_auditoria_sin_modificar_estado_ni_fechas_productivas(): void
+    {
+        $avance=AvanceProduccion::create(['plan_produccion_id'=>$this->plan->id,'etapa_id'=>1,'estado'=>'en_proceso','fecha_inicio'=>'2026-11-01','fecha_inicio_planificada'=>'2026-10-30']);
+        $this->put(route('planes.avances.ejecucion',[$this->plan,1]),$this->ejecucion())->assertSessionHasNoErrors()->assertRedirect();
+        $a=$avance->fresh();
+        $this->assertSame('tercero',$a->modalidad_ejecucion);
+        $this->assertSame('Proveedor X',$a->proveedor_tercero);
+        $this->assertNull($a->unidad_produccion_id);
+        $this->assertSame('en_proceso',$a->estado);
+        $this->assertSame('2026-11-01',$a->fecha_inicio->format('Y-m-d'));
+        $this->assertSame('2026-10-30',$a->fecha_inicio_planificada->format('Y-m-d'));
+        $this->assertTrue(\App\Services\EjecucionTerceros::enTerceros($a));
+        $this->assertSame(1,DB::table('avances_plan_terceros_historial')->count());
+        $this->get(route('planes.avances',$this->plan))->assertOk()->assertSee('Proveedor X')->assertSee('En terceros')->assertSee('Interno / Tercero');
+        $this->put(route('planes.avances.ejecucion',[$this->plan,1]),$this->ejecucion())->assertSessionHasNoErrors();
+        $this->assertSame(1,DB::table('avances_plan_terceros_historial')->count());
+    }
+
+    public function test_recepcion_quita_en_terceros_y_volver_a_interno_conserva_el_historial(): void
+    {
+        $url=route('planes.avances.ejecucion',[$this->plan,1]);
+        $this->put($url,$this->ejecucion())->assertSessionHasNoErrors();
+        $this->put($url,$this->ejecucion(['tercero_recepcion'=>today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d')]))->assertSessionHasNoErrors();
+        $a=AvanceProduccion::first();
+        $this->assertFalse(\App\Services\EjecucionTerceros::enTerceros($a));
+        $this->assertSame('pendiente',$a->estado);
+        $this->put($url,$this->ejecucion(['modalidad_ejecucion'=>'interno']))->assertSessionHasNoErrors();
+        $a->refresh();
+        $this->assertSame('interno',$a->modalidad_ejecucion);
+        $this->assertNull($a->proveedor_tercero);
+        $this->assertNull($a->tercero_envio);
+        $this->assertNull($a->tercero_recepcion);
+        $this->assertSame(3,DB::table('avances_plan_terceros_historial')->count());
+        $ultimo=DB::table('avances_plan_terceros_historial')->orderByDesc('id')->first();
+        $this->assertSame('Proveedor X',json_decode($ultimo->anterior,true)['proveedor_tercero']);
+    }
+
+    public function test_valida_proveedor_fechas_de_envio_y_recepcion_sin_escribir_datos_invalidos(): void
+    {
+        $url=route('planes.avances.ejecucion',[$this->plan,1]);
+        $this->put($url,$this->ejecucion(['proveedor_tercero'=>'']))->assertSessionHasErrors('proveedor_tercero');
+        $this->put($url,$this->ejecucion(['tercero_envio'=>today(\App\Services\EstimadorEntrega::ZONA)->addDay()->format('Y-m-d')]))->assertSessionHasErrors('tercero_envio');
+        $this->put($url,$this->ejecucion(['tercero_recepcion'=>'2020-01-01']))->assertSessionHasErrors('tercero_recepcion');
+        $this->put($url,$this->ejecucion(['tercero_retorno_previsto'=>'2020-01-01']))->assertSessionHasErrors('tercero_retorno_previsto');
+        $this->put($url,$this->ejecucion(['tercero_envio'=>null,'tercero_recepcion'=>today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d')]))->assertSessionHasErrors('tercero_envio');
+        $this->assertSame(0,AvanceProduccion::count());
+        $this->assertSame(0,DB::table('avances_plan_terceros_historial')->count());
+    }
+
+    public function test_terceros_respeta_permisos_etapas_y_anulacion_y_detecta_edicion_simultanea(): void
+    {
+        $url=route('planes.avances.ejecucion',[$this->plan,1]);
+        foreach ([3,4] as $etapa) $this->put(route('planes.avances.ejecucion',[$this->plan,$etapa]),$this->ejecucion())->assertNotFound();
+        $this->usuario->shouldReceive('administraAvancesGlobales')->andReturn(false,true);
+        $this->put($url,$this->ejecucion())->assertForbidden();
+        $original=$this->ejecucion();
+        $this->put($url,$original)->assertSessionHasNoErrors();
+        $this->put($url,array_replace($original,['proveedor_tercero'=>'Proveedor Y']))->assertSessionHasErrors('ejecucion');
+        $this->assertSame('Proveedor X',AvanceProduccion::first()->proveedor_tercero);
+        $this->plan->update(['estado'=>'cancelado']);
+        $this->put($url,$this->ejecucion())->assertStatus(422);
+    }
+
 }
