@@ -114,6 +114,8 @@ Route::middleware('auth')->group(function () {
         [ProductoComponenteController::class, 'destroy']
     )->name('productos.componentes.destroy');
 
+    Route::put('/planes/{plan}/productos/{planProducto}/unidades/{unidad}/avances/fechas-reales', [\App\Http\Controllers\AvanceCorreccionController::class, 'guardarVarias'])->name('avances.fechas.guardar');
+
     Route::get(
         '/planes/{plan}/productos/{planProducto}/unidades/{unidad}/avances',
         [AvanceProduccionController::class, 'unidad']

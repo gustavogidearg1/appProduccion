@@ -43,6 +43,9 @@
         </div>
     @endif
 
+    @include('produccion.planes.avances.fechas-reales')
+    <details class="mb-4"><summary class="fw-semibold mb-3">Acciones rapidas de hoy y correccion individual</summary>
+
     {{-- Vista para PC --}}
     <div class="card shadow-sm d-none d-md-block">
 
@@ -309,6 +312,7 @@
 
     </div>
 
+</details>
 <div class="card mt-4"><div class="card-header"><h2 class="h5 mb-0">Historial de correcciones</h2></div><div class="card-body">
 @forelse ($correcciones as $correccion)
 <details class="border rounded p-2 mb-2"><summary>{{ $correccion->created_at }} · {{ $correccion->etapa_nombre }} · {{ $correccion->responsable }}</summary>

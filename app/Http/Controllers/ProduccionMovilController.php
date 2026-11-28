@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 class ProduccionMovilController extends Controller {
     public function index(Request $request) {
         $plan=null;$unidad=null;$etapaActual=null;$mensaje=null;
-        $sectores = collect();
+        $sectores = collect();$fechasUnidad = null;
         if($request->filled('unidad') || $request->filled('plan') || $request->filled('chasis')){
             $datos=$request->validate([
                 'unidad'=>['nullable','integer','min:1'],
@@ -43,11 +43,12 @@ class ProduccionMovilController extends Controller {
             }
             if($unidad){
                 $unidad->setAttribute('estimacion_entrega', (new \App\Services\EstimadorEntrega)->calcular($unidad));
+                $fechasUnidad=\App\Services\FechasRealesUnidad::pantalla($unidad);
                 $efectivos=\App\Services\AvancesUnidad::efectivos($unidad);
                 $etapaActual=$efectivos->sortBy('etapa.orden')->first(fn($a)=>$a->estado!=='completada')
                     ?? $efectivos->sortByDesc('etapa.orden')->first();
             }
         }
-        return view('produccion.movil.index',compact('plan','unidad','etapaActual','mensaje','sectores'));
+        return view('produccion.movil.index',compact('plan','unidad','etapaActual','mensaje','sectores','fechasUnidad'));
     }
 }

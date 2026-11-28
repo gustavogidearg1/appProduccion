@@ -16,14 +16,45 @@ class UnidadControlCalidadController extends Controller {
  }
  public function update(Request $q,PlanProduccion $plan,PlanProducto $planProducto,UnidadProduccion $unidad){
   $this->validarRelaciones($plan,$planProducto,$unidad);abort_if($plan->estado==='cancelado' || in_array($unidad->estado,['entregada','cancelada']),422,'El plan o la unidad está cerrado.');
+  if ($q->input('modo') === 'rapido') {
+   $rapido = $q->validate([
+    'rapido_ids'=>['required','array','min:1','max:500'], 'rapido_ids.*'=>['required','integer','min:1','distinct'],
+    'rapido_fecha'=>['required','date_format:Y-m-d','before_or_equal:'.today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d')],
+    'rapido_operario'=>['required','string','max:150'],
+    'rapido_controles'=>['nullable','array'],
+    'rapido_controles.*.valor'=>['nullable','string','max:2000'],
+    'rapido_controles.*.instrumento'=>['nullable','string','max:150'],
+    'rapido_controles.*.criterio_medicion'=>['nullable','in:color,gris'],
+    'rapido_controles.*.observaciones'=>['nullable','string','max:5000'],
+   ], ['rapido_ids.required'=>'Selecciona al menos un control pendiente.']);
+   $pendientes = $unidad->controlesCalidad()->get()->keyBy('id');
+   $payload = [];
+   foreach ($rapido['rapido_ids'] as $id) {
+    $row = $pendientes->get((int) $id);
+    if (!$row || $row->resultado !== 'pendiente' || $row->fecha_control) {
+     throw ValidationException::withMessages(['rapido_ids'=>'Solo se pueden aprobar controles pendientes sin fecha registrada de este chasis. Los controles existentes se corrigen desde el formulario individual.']);
+    }
+    $input = $rapido['rapido_controles'][$id] ?? [];
+    $payload[$id] = [
+     'resultado'=>'aprobado', 'fecha_control'=>$rapido['rapido_fecha'], 'operario'=>$rapido['rapido_operario'],
+     'valor'=>$input['valor'] ?? $row->valor, 'instrumento'=>$input['instrumento'] ?? $row->instrumento,
+     'criterio_medicion'=>$input['criterio_medicion'] ?? $row->criterio_medicion,
+     'observaciones'=>$input['observaciones'] ?? $row->observaciones,
+    ];
+   }
+   $q->merge(['controles'=>$payload]);
+  }
   $d=$q->validate(['version'=>['required','string','size:64'],'motivo_correccion'=>['nullable','string','max:5000'],'controles'=>['required','array'],
    'controles.*.resultado'=>['required','in:pendiente,aprobado,observado,no_aplica'],'controles.*.valor'=>['nullable','string','max:2000'],
    'controles.*.observaciones'=>['nullable','string','max:5000'],'controles.*.operario'=>['nullable','string','max:150'],'controles.*.instrumento'=>['nullable','string','max:150'],
    'controles.*.criterio_medicion'=>['nullable','in:color,gris'],'controles.*.fecha_control'=>['nullable','date','before_or_equal:today'],
    'controles.*.evidencia'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:5120']]);
-  $paths=[];
-  try{DB::transaction(function()use($q,$d,$unidad,$planProducto,&$paths){
-   $u=UnidadProduccion::whereKey($unidad->id)->lockForUpdate()->firstOrFail();$rows=$u->controlesCalidad()->with('control')->lockForUpdate()->get();
+  $paths=[];$okCalidadCerrada=false;
+  try{DB::transaction(function()use($q,$d,$unidad,$planProducto,$plan,&$paths,&$okCalidadCerrada){
+   $planActual=PlanProduccion::whereKey($plan->id)->lockForUpdate()->firstOrFail();
+   $u=UnidadProduccion::whereKey($unidad->id)->lockForUpdate()->firstOrFail();
+   abort_if($planActual->estado==='cancelado' || in_array($u->estado,['entregada','cancelada']),422,'El plan o la unidad esta cerrado.');
+   $rows=$u->controlesCalidad()->with('control')->lockForUpdate()->get();
    if(!hash_equals($this->version($rows),$d['version']))throw ValidationException::withMessages(['version'=>'Los controles cambiaron. Recargá antes de guardar.']);
    foreach($d['controles'] as $id=>$input){$r=$rows->firstWhere('id',(int)$id);abort_unless($r,422);$def=C::definicion($r);$estado=$input['resultado'];
     $error=function($m)use($def){throw ValidationException::withMessages(['controles'=>($def['nombre']??'Control').': '.$m]);};
@@ -47,22 +78,65 @@ class UnidadControlCalidadController extends Controller {
     $usuario=auth()->id();$nuevo['user_id']=$usuario && DB::table('users')->where('id',$usuario)->exists() ? $usuario : null;
     $r->update($nuevo);C::historial($u->id,$r->id,$anterior,$r->getAttributes(),$d['motivo_correccion']??'Registro de autocontrol');
    }
-   $this->avanzarEtapaAutomaticamente($u,$planProducto);
+   $okCalidadCerrada=$this->avanzarEtapaAutomaticamente($u,$planProducto);
   });}catch(\Throwable $e){foreach($paths as $path)Storage::disk('local')->delete($path);throw $e;}
-  return back()->with('success','Controles guardados con fecha, responsable e historial.');
+  $mensaje=$q->input('modo') === 'rapido' ? count($d['controles']).' controles aprobados con la fecha y el operario indicados.' : 'Controles guardados con fecha, responsable e historial.';
+  if($okCalidadCerrada)$mensaje.=' OK Calidad completada automaticamente.';
+  return back()->with('success',$mensaje);
  }
  public function evidencia(UnidadProduccion $unidad,UnidadControlCalidad $controlUnidad){abort_unless($controlUnidad->unidad_produccion_id===$unidad->id && $controlUnidad->evidencia_path,404);$disk=str_starts_with($controlUnidad->evidencia_path,'calidad/evidencias-v2/')?'local':'public';abort_unless(Storage::disk($disk)->exists($controlUnidad->evidencia_path),404);return response()->file(Storage::disk($disk)->path($controlUnidad->evidencia_path));}
  public function evidenciaHistorica(UnidadProduccion $unidad,int $historial,string $lado){abort_unless(in_array($lado,['anterior','nuevo']),404);$h=DB::table('calidad_respuestas_historial')->where('id',$historial)->where('unidad_produccion_id',$unidad->id)->first();abort_unless($h,404);$path=json_decode($h->$lado,true)['evidencia_path']??null;abort_unless($path,404);$disk=str_starts_with($path,'calidad/evidencias-v2/')?'local':'public';abort_unless(Storage::disk($disk)->exists($path),404);return response()->file(Storage::disk($disk)->path($path));}
- private function avanzarEtapaAutomaticamente(UnidadProduccion $unidad,PlanProducto $planProducto): void {
-  $avance=$unidad->avances()->with('etapa')->where('estado','en_proceso')->first();if(!$avance || $avance->etapa?->codigo==='ENTREGADO')return;
-  $rows=$unidad->controlesCalidad()->with('control')->where('etapa_produccion_id',$avance->etapa_id)->get();
-  $obligatorios=$rows->filter(fn($r)=>!empty(C::definicion($r)['obligatorio']));
-  if($obligatorios->isEmpty() || $obligatorios->contains(fn($r)=>!in_array($r->resultado,['aprobado','no_aplica'])))return;
-  if($avance->etapa->codigo==='OK_CALIDAD' && C::pendientes($unidad)->isNotEmpty())return;
+ private function avanzarEtapaAutomaticamente(UnidadProduccion $unidad,PlanProducto $planProducto): bool {
+  // Mantener el cierre existente de una etapa productiva en curso cuando sus controles cumplen.
+  $avance=$unidad->avances()->with('etapa')->where('estado','en_proceso')->first();
+  if($avance && !in_array($avance->etapa?->codigo,['ENTREGADO','OK_CALIDAD'],true)){
+   $rows=$unidad->controlesCalidad()->with('control')->where('etapa_produccion_id',$avance->etapa_id)->get();
+   $obligatorios=$rows->filter(fn($r)=>!empty(C::definicion($r)['obligatorio']));
+   if($obligatorios->isNotEmpty() && !$obligatorios->contains(fn($r)=>!in_array($r->resultado,['aprobado','no_aplica'],true))){
+    $usuario=auth()->id();$local=$usuario && DB::table('users')->where('id',$usuario)->exists()?$usuario:null;
+    $avance->update(['estado'=>'completada','fecha_fin'=>now(),'finalizado_por'=>$local]);
+   }
+  }
+  return $this->cerrarOkCalidad($unidad);
+ }
+ private function cerrarOkCalidad(UnidadProduccion $unidad): bool {
+  if(in_array($unidad->estado,['entregada','cancelada'],true)
+    || DB::table('entregas_unidad')->where('unidad_produccion_id',$unidad->id)->exists())return false;
+  $etapa=EtapaProduccion::where('codigo','OK_CALIDAD')->where('alcance','unidad')->where('activo',true)->first();
+  if(!$etapa)return false;
+  $registrados=$unidad->avances()->with('etapa')->lockForUpdate()->get();
+  $coincidentes=$registrados->where('etapa_id',$etapa->id);
+  if($coincidentes->count()>1)return false;
+  $avance=$coincidentes->first();
+  if($avance?->estado==='completada' || $registrados->contains(fn($a)=>$a->etapa?->codigo==='ENTREGADO' && $a->estado==='completada'))return false;
+  $obligatorios=$unidad->controlesCalidad()->with('control')->get()->filter(fn($r)=>!empty(C::definicion($r)['obligatorio']));
+  if($obligatorios->isEmpty() || $obligatorios->contains(fn($r)=>!in_array($r->resultado,['aprobado','no_aplica'],true)))return false;
+  $plan=$unidad->planProducto->plan;
+  if($plan->estado==='cancelado')return false;
+  $plan->setRelation('avances',$plan->avances()->with('etapa')->lockForUpdate()->get());
+  $efectivos=\App\Services\AvancesUnidad::efectivos($unidad,$registrados)->keyBy('etapa_id');
+  $previas=EtapaProduccion::where('alcance','unidad')->where('activo',true)->where('orden','<',$etapa->orden)->get();
+  if($previas->contains(fn($e)=>$efectivos->get($e->id)?->estado!=='completada'))return false;
+  // Fecha de liberacion: nunca anterior al ultimo control ni al fin de una etapa previa.
+  $fechas=$obligatorios->map(fn($r)=>$r->fecha_control?->format('Y-m-d'))->filter()
+    ->concat($previas->map(fn($e)=>$efectivos->get($e->id)?->fecha_fin?->format('Y-m-d'))->filter());
+  if($avance?->fecha_inicio)$fechas->push($avance->fecha_inicio->format('Y-m-d'));
+  $fecha=$fechas->sort()->last() ?? today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d');
+  if($fecha>today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d'))return false;
+  $fin=\Carbon\Carbon::parse($fecha,\App\Services\EstimadorEntrega::ZONA)->startOfDay();
+  if($avance?->fecha_inicio && $avance->fecha_inicio->gt($fin))$fin=$avance->fecha_inicio->copy();
+  $antes=['estado_unidad'=>$unidad->estado,'etapa'=>$avance?->getAttributes(),'posteriores'=>[]];
   $usuario=auth()->id();$local=$usuario && DB::table('users')->where('id',$usuario)->exists()?$usuario:null;
-  $avance->update(['estado'=>'completada','fecha_fin'=>now(),'finalizado_por'=>$local]);
-  if($avance->etapa->codigo==='OK_CALIDAD')$unidad->update(['estado'=>'terminada']);
-  // El siguiente sector se inicia explícitamente: guardar calidad no inventa su inicio.
+  $avance ??= new AvanceProduccion(['unidad_produccion_id'=>$unidad->id,'etapa_id'=>$etapa->id]);
+  $avance->fill(['estado'=>'completada','fecha_inicio'=>$avance->fecha_inicio ?? $fin,'fecha_fin'=>$fin,
+    'iniciado_por'=>$avance->iniciado_por ?? $local,'finalizado_por'=>$local])->save();
+  $unidad->update(['estado'=>'terminada']);
+  DB::table('avances_correcciones')->insert(['unidad_produccion_id'=>$unidad->id,'etapa_id'=>$etapa->id,
+    'motivo'=>'Cierre de OK Calidad al completar los controles obligatorios y las etapas anteriores',
+    'responsable'=>auth()->user()?->name ?? 'Usuario autenticado','usuario_id'=>$usuario,
+    'anterior'=>json_encode($antes),'nuevo'=>json_encode(['estado_unidad'=>$unidad->estado,'etapa'=>$avance->getAttributes(),'posteriores'=>[]]),
+    'created_at'=>now(),'updated_at'=>now()]);
+  return true;
  }
     private function validarRelaciones(
         PlanProduccion $plan,

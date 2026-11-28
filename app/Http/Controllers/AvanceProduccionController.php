@@ -38,6 +38,8 @@ class AvanceProduccionController extends Controller
             ->join('etapas_produccion','etapas_produccion.id','=','avances_correcciones.etapa_id')
             ->where('unidad_produccion_id',$unidad->id)->select('avances_correcciones.*','etapas_produccion.nombre as etapa_nombre')->orderByDesc('avances_correcciones.id')->paginate(20);
 
+        $fechasUnidad = \App\Services\FechasRealesUnidad::pantalla($unidad);
+
         return view(
             'produccion.planes.avances.unidad',
             compact(
@@ -46,7 +48,8 @@ class AvanceProduccionController extends Controller
                 'unidad',
                 'etapas',
                 'avances',
-                'correcciones'
+                'correcciones',
+                'fechasUnidad'
             )
         );
     }

@@ -65,6 +65,8 @@
                     </div>
                 @endif
 
+                @if (session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
+
                 @if ($mensaje)
                     <div class="alert alert-warning">
                         {{ $mensaje }}
@@ -123,7 +125,10 @@
                             @endif
 
                             @if ($etapaActual?->heredado_plan)<div class="alert alert-info">Armado se registra desde Línea de montaje del plan. Al completarla se habilita Escoriado.</div>@endif
+                            @include('produccion.planes.avances.fechas-reales')
+
                             @if ($etapaActual && !$etapaActual->heredado_plan && $etapaActual->estado !== 'completada')
+                                <details class="mb-3"><summary class="fw-semibold mb-2">Accion rapida con fecha de hoy</summary>
                                 <div class="card border-primary mb-4">
                                     <div class="card-body">
 
@@ -167,6 +172,7 @@
 
                                     </div>
                                 </div>
+                                </details>
                             @endif
 
                             <div class="d-grid gap-2">

@@ -18,6 +18,19 @@ class AvanceCorreccionController extends Controller {
     private function version($unidad,$avances): string {
         return hash('sha256',json_encode([$unidad->getRawOriginal(),$avances->sortBy('id')->map(fn($a)=>$a->getRawOriginal())->values()->all()]));
     }
+    public function guardarVarias(Request $request, PlanProduccion $plan, PlanProducto $planProducto, UnidadProduccion $unidad)
+    {
+        abort_unless($planProducto->plan_produccion_id === $plan->id && $unidad->plan_producto_id === $planProducto->id,404);
+        $datos=$request->validate([
+            'version_fechas'=>['required','string','size:64'], 'motivo_fechas'=>['nullable','string','max:5000'],
+            'fechas'=>['required','array','min:1','max:100'],
+            'fechas.*'=>['required','array:fecha_inicio,fecha_fin'],
+            'fechas.*.fecha_inicio'=>['present','nullable','date_format:Y-m-d','before_or_equal:'.today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d')],
+            'fechas.*.fecha_fin'=>['present','nullable','date_format:Y-m-d','before_or_equal:'.today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d')],
+        ]);
+        $cantidad=\App\Services\FechasRealesUnidad::guardar($unidad,$datos);
+        return back()->with('success',$cantidad ? "Fechas reales guardadas: $cantidad etapas actualizadas." : 'No habia cambios en las fechas reales.');
+    }
     public function edit(PlanProduccion $plan,PlanProducto $planProducto,UnidadProduccion $unidad,EtapaProduccion $etapa) {
         $this->validar($plan,$planProducto,$unidad,$etapa);
         abort_if($etapa->codigo==='ARMADO' && \App\Services\AvancesUnidad::efectivos($unidad)->firstWhere('etapa_id',$etapa->id)?->heredado_plan,422,'Armado proviene de Línea de montaje. Corregí sus fechas desde los avances del plan.');
