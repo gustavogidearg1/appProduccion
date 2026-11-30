@@ -114,10 +114,19 @@
                                 </span>
                             </div>
 
+                            @if ($priorizarEntrega)
+                                <div class="mb-4" id="siguiente-paso-entrega">
+                                    <div class="small text-muted mb-2">{{ $unidadEntregada ? 'Entrega registrada' : 'Siguiente paso: control de entrega y fotos' }}</div>
+                                    <a id="entrega-movil" href="{{ route('entregas.index',$unidad) }}" class="btn {{ $unidadEntregada ? 'btn-outline-success' : 'btn-success' }} btn-lg w-100">
+                                        {{ $unidadEntregada ? 'Ver entrega' : 'Entrega' }}
+                                    </a>
+                                </div>
+                            @endif
+
                             @if (!$unidad->estimacion_entrega['excluida'])
                                 <div class="small text-muted mb-3">{{ $unidad->estimacion_entrega['origen'] === 'plan' ? 'Etapa del plan' : 'Etapa del chasis' }}</div>
                             @endif
-                            @if ($etapaActual)
+                            @if ($etapaActual && !$priorizarEntrega)
                                 <div class="alert alert-info">
                                     <strong>{{ $etapaActual->estado === 'en_proceso' ? 'Avance individual en curso:' : 'Próximo avance individual:' }}</strong>
                                     {{ $etapaActual->etapa?->nombre ?? '-' }}
@@ -125,9 +134,15 @@
                             @endif
 
                             @if ($etapaActual?->heredado_plan)<div class="alert alert-info">Armado se registra desde Línea de montaje del plan. Al completarla se habilita Escoriado.</div>@endif
-                            @include('produccion.planes.avances.fechas-reales')
+                            @if ($priorizarEntrega)
+                                <details class="mb-4" id="fechas-produccion-movil"><summary class="fw-semibold mb-2">Ver fechas de produccion</summary>
+                                    @include('produccion.planes.avances.fechas-reales')
+                                </details>
+                            @else
+                                @include('produccion.planes.avances.fechas-reales')
+                            @endif
 
-                            @if ($etapaActual && !$etapaActual->heredado_plan && $etapaActual->estado !== 'completada')
+                            @if (!$priorizarEntrega && $etapaActual && !$etapaActual->heredado_plan && $etapaActual->estado !== 'completada')
                                 <details class="mb-3"><summary class="fw-semibold mb-2">Accion rapida con fecha de hoy</summary>
                                 <div class="card border-primary mb-4">
                                     <div class="card-body">

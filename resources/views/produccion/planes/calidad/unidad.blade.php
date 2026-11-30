@@ -8,6 +8,12 @@
 <form method="POST" action="{{ route('calidad.documentos.adoptar',$unidad) }}" class="mt-2">@csrf<label><input type="checkbox" name="confirmar" value="1" required> Aplicar a este chasis solo si todavía no tiene controles realizados.</label><button class="btn btn-sm btn-outline-primary">Aplicar revisión vigente</button></form></div>@endif
 @if ($controles->isEmpty())<p>Sin controles asignados. Prepará y aprobá la planilla de la familia.</p>@else
 @include('produccion.planes.calidad.carga-rapida')
+@php
+ $cantidadRegistrados = $controles->filter(fn($control) => $control->resultado !== 'pendiente' || $control->fecha_control)->count();
+@endphp
+<details class="card mb-4" id="controles-individuales" @if ($errors->any() && old('modo') !== 'rapido' && old('controles')) open @endif>
+<summary class="card-header fw-bold">Controles individuales · consulta y correcciones · {{ $cantidadRegistrados }} de {{ $controles->count() }} registrados</summary>
+<div class="card-body"><p class="small text-muted">Muestra los mismos resultados guardados desde Carga rapida, con su valor, fecha y operario. Usa esta seccion para consultar registros, corregirlos o adjuntar evidencias.</p>
 <form method="POST" enctype="multipart/form-data" action="{{ route('planes.productos.unidades.calidad.update',[$plan,$planProducto,$unidad]) }}">@csrf @method('PUT')<input type="hidden" name="version" value="{{ $version }}">
 @foreach ($controles->groupBy(fn($r)=>\App\Services\CalidadDocumental::definicion($r)['seccion'] ?: ($r->etapa?->nombre ?? 'Controles')) as $seccion=>$filas)
 <h2 class="h4 mt-4">{{ $seccion }}</h2>
@@ -27,7 +33,7 @@
 </div></div>@endforeach @endforeach
 <label class="d-block mt-3">Motivo de corrección (necesario si cambiás un control ya registrado)<textarea class="form-control" name="motivo_correccion">{{ old('motivo_correccion') }}</textarea></label>
 <p class="small text-muted mt-2">Guardar conserva el historial. Una observación mantiene pendiente la conformidad; No aplica requiere justificación. OK Calidad se completa automaticamente cuando todos los controles obligatorios cumplen y las etapas anteriores estan completas. Las demas etapas se inician desde Avances.</p>
-<button class="btn btn-primary mb-4 mt-2">Guardar autocontrol</button></form>@endif
+<button class="btn btn-primary mb-4 mt-2">Guardar autocontrol</button></form></div></details>@endif
 <details class="border rounded p-3"><summary>Historial de registros y correcciones</summary>@forelse ($historial as $h)<details class="mt-2"><summary>{{ $h->created_at }} · {{ $h->responsable }} · {{ $h->motivo }}</summary><pre style="white-space:pre-wrap">Antes: {{ json_encode(json_decode($h->anterior),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE) }}
 Después: {{ json_encode(json_decode($h->nuevo),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE) }}</pre>@foreach (['anterior'=>'Evidencia anterior','nuevo'=>'Evidencia nueva'] as $lado=>$titulo)@if (!empty(json_decode($h->$lado,true)['evidencia_path']))<a class="btn btn-sm btn-outline-secondary me-2" target="_blank" href="{{ route('calidad.evidencia.historial',[$unidad,$h->id,$lado]) }}">{{ $titulo }}</a>@endif @endforeach</details>@empty<p class="mt-2">Sin registros nuevos.</p>@endforelse{{ $historial->links('pagination::bootstrap-5') }}</details>
 </div><script>

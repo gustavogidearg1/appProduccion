@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 class ProduccionMovilController extends Controller {
     public function index(Request $request) {
         $plan=null;$unidad=null;$etapaActual=null;$mensaje=null;
-        $sectores = collect();$fechasUnidad = null;
+        $sectores = collect();$fechasUnidad = null;$priorizarEntrega = false;$unidadEntregada = false;
         if($request->filled('unidad') || $request->filled('plan') || $request->filled('chasis')){
             $datos=$request->validate([
                 'unidad'=>['nullable','integer','min:1'],
@@ -45,10 +45,14 @@ class ProduccionMovilController extends Controller {
                 $unidad->setAttribute('estimacion_entrega', (new \App\Services\EstimadorEntrega)->calcular($unidad));
                 $fechasUnidad=\App\Services\FechasRealesUnidad::pantalla($unidad);
                 $efectivos=\App\Services\AvancesUnidad::efectivos($unidad);
+                $unidadEntregada=$unidad->estado==='entregada' || $efectivos->contains(fn($a)=>$a->etapa?->codigo==='ENTREGADO' && $a->estado==='completada')
+                    || \Illuminate\Support\Facades\DB::table('entregas_unidad')->where('unidad_produccion_id',$unidad->id)->exists();
+                $okCalidad=$efectivos->contains(fn($a)=>$a->etapa?->codigo==='OK_CALIDAD' && $a->estado==='completada');
+                $priorizarEntrega=$plan->estado!=='cancelado' && $unidad->estado!=='cancelada' && ($okCalidad || $unidadEntregada);
                 $etapaActual=$efectivos->sortBy('etapa.orden')->first(fn($a)=>$a->estado!=='completada')
                     ?? $efectivos->sortByDesc('etapa.orden')->first();
             }
         }
-        return view('produccion.movil.index',compact('plan','unidad','etapaActual','mensaje','sectores','fechasUnidad'));
+        return view('produccion.movil.index',compact('plan','unidad','etapaActual','mensaje','sectores','fechasUnidad','priorizarEntrega','unidadEntregada'));
     }
 }

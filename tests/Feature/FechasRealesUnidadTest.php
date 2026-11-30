@@ -117,4 +117,25 @@ class FechasRealesUnidadTest extends TestCase
         $this->assertSame(0,DB::table('avances_correcciones')->where('etapa_id',3)->count());
     }
 
+    public function test_movil_prioriza_entrega_bajo_estado_y_pliega_fechas_cuando_ok_calidad_completo(): void {
+        $this->guardar($this->completo())->assertSessionHasNoErrors();
+        $respuesta=$this->get(route('produccion.movil',['unidad'=>1]))->assertOk()->assertSee('id="entrega-movil"',false)->assertDontSee('Accion rapida con fecha de hoy');
+        $html=$respuesta->getContent();
+        $this->assertLessThan(strpos($html,'id="fechas-reales-unidad"'),strpos($html,'id="entrega-movil"'));
+        $dom=new \DOMDocument;@$dom->loadHTML('<?xml encoding="UTF-8">'.$html);$xp=new \DOMXPath($dom);
+        $enlace=$xp->query('//a[@id="entrega-movil"]')->item(0);
+        $this->assertSame(route('entregas.index',1),$enlace->getAttribute('href'));
+        $this->assertSame('Entrega',trim($enlace->textContent));
+        $this->assertSame(1,$xp->query('//details[@id="fechas-produccion-movil" and not(@open)]')->length);
+    }
+    public function test_movil_sin_ok_conserva_etapas_y_calidad_y_entregada_ofrece_ver_entrega(): void {
+        $url=route('produccion.movil',['unidad'=>1]);
+        $this->get($url)->assertOk()->assertDontSee('id="entrega-movil"',false)->assertSee('Guardar todas las fechas reales')->assertSee('Control de calidad');
+        $this->guardar($this->completo())->assertSessionHasNoErrors();
+        DB::table('unidades_produccion')->update(['estado'=>'entregada']);
+        $this->get($url)->assertOk()->assertSee('Ver entrega')->assertDontSee('Accion rapida con fecha de hoy');
+        DB::table('planes_produccion')->update(['estado'=>'cancelado']);
+        $this->get($url)->assertOk()->assertDontSee('id="entrega-movil"',false);
+    }
+
 }

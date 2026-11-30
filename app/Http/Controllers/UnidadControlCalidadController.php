@@ -10,14 +10,25 @@ class UnidadControlCalidadController extends Controller {
  public function index(PlanProduccion $plan,PlanProducto $planProducto,UnidadProduccion $unidad){
   $this->validarRelaciones($plan,$planProducto,$unidad);C::preparar($unidad);$planProducto->load('producto');
   $controles=$unidad->controlesCalidad()->with(['control','etapa'])->orderBy('id')->get();$version=$this->version($controles);
+  $otrosChasis=UnidadProduccion::where('plan_producto_id',$planProducto->id)->whereKeyNot($unidad->id)->whereNotIn('estado',['entregada','cancelada'])->orderBy('id')->get();
+  $seccionInicial=request()->query('seccion');
+  if($seccionInicial===null){
+   $efectivos=\App\Services\AvancesUnidad::efectivos($unidad)->sortBy(fn($a)=>$a->etapa?->orden ?? 999);
+   $actual=$efectivos->firstWhere('estado','en_proceso') ?? $efectivos->firstWhere('estado','pendiente');
+   $coincidente=$controles->first(fn($r)=>$r->etapa_produccion_id===$actual?->etapa_id && $r->resultado==='pendiente' && !$r->fecha_control);
+   $seccionInicial=$coincidente ? (C::definicion($coincidente)['seccion'] ?: ($coincidente->etapa?->nombre ?? 'Controles')) : '';
+  }
   $revision=C::revision($unidad->calidad_revision_id);$vigente=C::vigente($planProducto->producto?->familia_id);
   $historial=DB::table('calidad_respuestas_historial')->where('unidad_produccion_id',$unidad->id)->orderByDesc('id')->paginate(20);
-  return view('produccion.planes.calidad.unidad',compact('plan','planProducto','unidad','controles','revision','vigente','version','historial'));
+  return view('produccion.planes.calidad.unidad',compact('plan','planProducto','unidad','controles','revision','vigente','version','historial','otrosChasis','seccionInicial'));
  }
  public function update(Request $q,PlanProduccion $plan,PlanProducto $planProducto,UnidadProduccion $unidad){
   $this->validarRelaciones($plan,$planProducto,$unidad);abort_if($plan->estado==='cancelado' || in_array($unidad->estado,['entregada','cancelada']),422,'El plan o la unidad está cerrado.');
   if ($q->input('modo') === 'rapido') {
    $rapido = $q->validate([
+    'rapido_seccion'=>['nullable','string','max:255'],
+    'otros_chasis'=>['nullable','array','max:100'], 'otros_chasis.*'=>['integer','distinct','min:1'],
+    'confirmar_grupo'=>$q->filled('otros_chasis') ? ['accepted'] : ['nullable'],
     'rapido_ids'=>['required','array','min:1','max:500'], 'rapido_ids.*'=>['required','integer','min:1','distinct'],
     'rapido_fecha'=>['required','date_format:Y-m-d','before_or_equal:'.today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d')],
     'rapido_operario'=>['required','string','max:150'],
@@ -49,8 +60,8 @@ class UnidadControlCalidadController extends Controller {
    'controles.*.observaciones'=>['nullable','string','max:5000'],'controles.*.operario'=>['nullable','string','max:150'],'controles.*.instrumento'=>['nullable','string','max:150'],
    'controles.*.criterio_medicion'=>['nullable','in:color,gris'],'controles.*.fecha_control'=>['nullable','date','before_or_equal:today'],
    'controles.*.evidencia'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:5120']]);
-  $paths=[];$okCalidadCerrada=false;
-  try{DB::transaction(function()use($q,$d,$unidad,$planProducto,$plan,&$paths,&$okCalidadCerrada){
+  $paths=[];$okCalidadCerrada=false;$replicados=0;
+  try{DB::transaction(function()use($q,$d,$unidad,$planProducto,$plan,&$paths,&$okCalidadCerrada,&$replicados){
    $planActual=PlanProduccion::whereKey($plan->id)->lockForUpdate()->firstOrFail();
    $u=UnidadProduccion::whereKey($unidad->id)->lockForUpdate()->firstOrFail();
    abort_if($planActual->estado==='cancelado' || in_array($u->estado,['entregada','cancelada']),422,'El plan o la unidad esta cerrado.');
@@ -78,10 +89,36 @@ class UnidadControlCalidadController extends Controller {
     $usuario=auth()->id();$nuevo['user_id']=$usuario && DB::table('users')->where('id',$usuario)->exists() ? $usuario : null;
     $r->update($nuevo);C::historial($u->id,$r->id,$anterior,$r->getAttributes(),$d['motivo_correccion']??'Registro de autocontrol');
    }
+   if($q->input('modo')==='rapido' && $q->filled('otros_chasis')){
+    $destinos=UnidadProduccion::where('plan_producto_id',$planProducto->id)->whereIn('id',$q->input('otros_chasis'))->whereKeyNot($u->id)->orderBy('id')->lockForUpdate()->get();
+    if($destinos->count()!==count($q->input('otros_chasis')))throw ValidationException::withMessages(['otros_chasis'=>'Selecciona solo otros chasis del mismo producto y plan.']);
+    foreach($destinos as $destino){
+     if(in_array($destino->estado,['entregada','cancelada']) || DB::table('entregas_unidad')->where('unidad_produccion_id',$destino->id)->exists())throw ValidationException::withMessages(['otros_chasis'=>'Un chasis seleccionado esta cerrado. Recarga la pagina.']);
+     C::preparar($destino);
+     $destRows=$destino->controlesCalidad()->with('control')->lockForUpdate()->get();
+     foreach(array_keys($d['controles']) as $origenId){
+      $origen=$rows->firstWhere('id',(int)$origenId);$def=C::definicion($origen);
+      // Mediciones y numeros de serie siempre se registran por chasis.
+      if(($def['tipo_respuesta']??'')!=='si_no')continue;
+      $matches=$destRows->filter(fn($r)=>$r->control_calidad_id===$origen->control_calidad_id && $r->etapa_produccion_id===$origen->etapa_produccion_id && C::definicion($r)===$def);
+      if($matches->count()!==1)continue;
+      $r=$matches->first();if($r->resultado!=='pendiente' || $r->fecha_control)continue;
+      $anterior=$r->getAttributes();
+      $r->update($origen->only(['resultado','observaciones','operario','fecha_control','user_id']));
+      C::historial($destino->id,$r->id,$anterior,$r->getAttributes(),'Control conjunto verificado con chasis '.$u->chasis);
+      $replicados++;
+     }
+     $this->avanzarEtapaAutomaticamente($destino,$planProducto);
+    }
+   }
    $okCalidadCerrada=$this->avanzarEtapaAutomaticamente($u,$planProducto);
   });}catch(\Throwable $e){foreach($paths as $path)Storage::disk('local')->delete($path);throw $e;}
   $mensaje=$q->input('modo') === 'rapido' ? count($d['controles']).' controles aprobados con la fecha y el operario indicados.' : 'Controles guardados con fecha, responsable e historial.';
   if($okCalidadCerrada)$mensaje.=' OK Calidad completada automaticamente.';
+  if($q->input('modo')==='rapido'){
+   if($q->filled('otros_chasis'))$mensaje.=' '.$replicados.' controles adicionales registrados en otros chasis; se conservaron los existentes y las mediciones individuales.';
+   return redirect()->route('planes.productos.unidades.calidad',[$plan,$planProducto,$unidad,'seccion'=>$q->input('rapido_seccion','')])->with('success',$mensaje);
+  }
   return back()->with('success',$mensaje);
  }
  public function evidencia(UnidadProduccion $unidad,UnidadControlCalidad $controlUnidad){abort_unless($controlUnidad->unidad_produccion_id===$unidad->id && $controlUnidad->evidencia_path,404);$disk=str_starts_with($controlUnidad->evidencia_path,'calidad/evidencias-v2/')?'local':'public';abort_unless(Storage::disk($disk)->exists($controlUnidad->evidencia_path),404);return response()->file(Storage::disk($disk)->path($controlUnidad->evidencia_path));}

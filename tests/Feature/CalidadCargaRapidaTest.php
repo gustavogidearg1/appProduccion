@@ -41,6 +41,48 @@ class CalidadCargaRapidaTest extends TestCase
         $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Usuario de calidad','activo'=>true]);$this->actingAs($user);
     }
 
+    private function otroChasis(): void
+    {
+        DB::table('unidades_produccion')->insert(['id'=>2,'plan_producto_id'=>1,'estado'=>'planificada','chasis'=>'20238','calidad_fijada_at'=>'2026-11-01 00:00:00']);
+        foreach(UnidadControlCalidad::where('unidad_produccion_id',1)->get() as $r){$c=$r->replicate();$c->unidad_produccion_id=2;$c->save();}
+    }
+    public function test_conserva_filtro_y_abre_seccion_de_etapa_actual(): void
+    {
+        $this->get(route('planes.productos.unidades.calidad',[1,1,1]))->assertOk()->assertSee('value="Chasis" selected',false);
+        $this->enviar([1],['rapido_seccion'=>'Chasis'])->assertRedirect(route('planes.productos.unidades.calidad',[1,1,1,'seccion'=>'Chasis']));
+    }
+    public function test_grupo_solo_pendientes_compatibles_sin_copiar_mediciones(): void
+    {
+        $this->otroChasis();
+        $version=hash('sha256',json_encode(UnidadControlCalidad::where('unidad_produccion_id',1)->orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->values()->all()));
+        $this->enviar([1,3],['version'=>$version,'otros_chasis'=>[2],'confirmar_grupo'=>1,'rapido_controles'=>[3=>['valor'=>'5']]])->assertSessionHasNoErrors();
+        $this->assertSame('aprobado',UnidadControlCalidad::where('unidad_produccion_id',2)->where('control_calidad_id',1)->first()->resultado);
+        $this->assertSame('pendiente',UnidadControlCalidad::where('unidad_produccion_id',2)->where('control_calidad_id',3)->first()->resultado);
+        $this->assertSame('observado',UnidadControlCalidad::where('unidad_produccion_id',2)->where('control_calidad_id',6)->first()->resultado);
+        $this->assertSame(1,DB::table('calidad_respuestas_historial')->where('unidad_produccion_id',2)->count());
+    }
+    public function test_grupo_exige_confirmacion_y_rechaza_otro_producto_sin_guardar_origen(): void
+    {
+        $this->enviar([1],['otros_chasis'=>[2]])->assertSessionHasErrors('confirmar_grupo');
+        $this->enviar([1],['otros_chasis'=>[999],'confirmar_grupo'=>1])->assertSessionHasErrors('otros_chasis');
+        $this->assertSame('pendiente',UnidadControlCalidad::find(1)->resultado);
+    }
+
+    public function test_grupo_preserva_registros_y_definiciones_distintas_y_rechaza_cerrados(): void
+    {
+        $this->otroChasis();
+        $r=UnidadControlCalidad::where('unidad_produccion_id',2)->where('control_calidad_id',1)->first();
+        $r->update(['resultado'=>'observado','fecha_control'=>'2026-11-01','observaciones'=>'Defecto propio']);
+        $otro=UnidadControlCalidad::where('unidad_produccion_id',2)->where('control_calidad_id',2)->first();
+        $def=json_decode($otro->definicion,true);$def['nombre']='Otra revision';$otro->update(['definicion'=>json_encode($def)]);
+        $version=fn()=>hash('sha256',json_encode(UnidadControlCalidad::where('unidad_produccion_id',1)->orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->values()->all()));
+        $this->enviar([1,2],['version'=>$version(),'otros_chasis'=>[2],'confirmar_grupo'=>1])->assertSessionHasNoErrors();
+        $this->assertSame('observado',$r->fresh()->resultado);
+        $this->assertSame('pendiente',$otro->fresh()->resultado);
+        DB::table('unidades_produccion')->where('id',2)->update(['estado'=>'entregada']);
+        $this->enviar([3],['version'=>$version(),'otros_chasis'=>[2],'confirmar_grupo'=>1,'rapido_controles'=>[3=>['valor'=>'5']]])->assertSessionHasErrors('otros_chasis');
+        $this->assertSame('pendiente',UnidadControlCalidad::find(3)->resultado);
+    }
     private function version(): string
     {
         return hash('sha256',json_encode(UnidadControlCalidad::orderBy('id')->get()->map(fn($r)=>$r->getRawOriginal())->values()->all()));
@@ -108,6 +150,25 @@ class CalidadCargaRapidaTest extends TestCase
         DB::table('planes_produccion')->update(['estado'=>'cancelado']);
         $this->enviar([1])->assertStatus(422);
         $this->get(route('planes.productos.unidades.calidad',[1,1,1]))->assertOk()->assertDontSee('Aprobar controles seleccionados');
+    }
+    public function test_filtro_por_seccion_y_resultados_compartidos_en_individuales(): void
+    {
+        $control=UnidadControlCalidad::find(2);
+        $def=json_decode($control->definicion,true);$def['seccion']='Terminacion';
+        $control->update(['definicion'=>json_encode($def)]);
+        $this->enviar([1])->assertSessionHasNoErrors();
+        $respuesta=$this->get(route('planes.productos.unidades.calidad',[1,1,1]))->assertOk();
+        $dom=new \DOMDocument;@$dom->loadHTML('<?xml encoding="UTF-8">'.$respuesta->getContent());$xpath=new \DOMXPath($dom);
+        foreach ([
+            '//details[@id="carga-rapida-calidad" and @open]',
+            '//details[@id="controles-individuales" and not(@open)]',
+            '//select[@id="rapido-seccion"]/option[@value="Terminacion"]',
+            '//tr[@data-control-rapido and @data-seccion="Terminacion"]',
+            '//select[@name="controles[1][resultado]"]/option[@value="aprobado" and @selected]',
+            '//input[@name="controles[1][fecha_control]" and @value="2026-11-01"]',
+            '//input[@name="controles[1][operario]" and @value="Legajo 123"]',
+        ] as $consulta) $this->assertSame(1,$xpath->query($consulta)->length,$consulta);
+        $this->assertSame(0,$xpath->query('//input[@name="rapido_ids[]" and @value="1"]')->length);
     }
     public function test_completar_controles_mantiene_el_avance_normal_sin_iniciar_etapas_nuevas(): void
     {
