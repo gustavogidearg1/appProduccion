@@ -1,0 +1,2 @@
+# Paquetes armados para subir al hosting: se regeneran, no van al repositorio.
+*.zip

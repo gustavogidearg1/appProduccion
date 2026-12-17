@@ -1,0 +1,57 @@
+PAQUETE: IDENTIFICAR PIEZA - FASE 1 (CATÁLOGO Y PANTALLA)
+
+QUÉ INCLUYE
+- Opción de menú "Identificar pieza" (sección Operación) y su pantalla.
+- Catálogo de piezas: 2995 piezas, 5961 filas de destino, 381 imágenes de referencia.
+- Todavía NO identifica por foto (eso es la Fase 3). No necesita la clave de Anthropic ni cambios en .env.
+
+LOCALHOST
+Aplicado y probado: 4 pruebas nuevas, 32 comprobaciones. Los dos SQL se probaron en una base temporal
+(mismos conteos que localhost; ejecutar 02 dos veces no duplica datos).
+
+ARCHIVOS DE ESTA CARPETA
+- 01-crear-tablas-piezas.sql   Crea las 3 tablas y registra la migración. UNA SOLA VEZ.
+- 02-datos-catalogo.sql        Carga el catálogo. Se puede repetir: vacía y recarga piezas y pieza_destinos.
+- archivos-codigo.zip          Código, con las rutas exactas del proyecto.
+- imagenes-referencia.zip      381 imágenes, con la ruta storage/app/private/piezas/referencia/.
+- autoload-composer.zip        vendor/autoload.php y vendor/composer/ regenerados con las clases nuevas.
+                               OBLIGATORIO: sin esto da "Target class [...] does not exist".
+
+HOSTING SIN TERMINAL
+1. Hacer copia de seguridad de la base de Producción y de routes/web.php y resources/views/layouts/menu.blade.php.
+2. En phpMyAdmin seleccionar la base PROPIA de Producción, nunca Club ni Cotizador.
+3. Verificar que NO existan las tablas piezas, pieza_destinos ni pieza_identificaciones.
+   Ejecutar 01-crear-tablas-piezas.sql. Si da error de "tabla ya existe", detenerse y revisar.
+4. Ejecutar 02-datos-catalogo.sql (pestaña Importar). Pesa 1,3 MB.
+   Comprobar: SELECT COUNT(*) FROM piezas;  -> 2995
+              SELECT COUNT(*) FROM pieza_destinos;  -> 5961
+5. Subir archivos-codigo.zip a la carpeta raíz de la app (la que contiene app/, routes/, resources/) y
+   extraerlo ahí, reemplazando archivos. routes/web.php y menu.blade.php se reemplazan enteros: solo
+   agregan una línea y un enlace respecto de lo que ya está en producción (último commit 026297f).
+   Si en producción se modificaron a mano, en lugar de reemplazarlos agregar:
+     - al final de routes/web.php:   require __DIR__.'/piezas.php';
+     - en menu.blade.php, después del enlace "Hallazgo de mantenimiento":
+         <a href="{{ route('piezas.identificar') }}"
+            class="nav-link text-white rounded {{ request()->routeIs('piezas.*') ? 'bg-warning text-dark' : '' }}">
+             <i class="bi bi-camera me-2"></i>Identificar pieza
+         </a>
+6. Subir imagenes-referencia.zip a la MISMA carpeta raíz y extraerlo ahí. Debe quedar
+   storage/app/private/piezas/referencia/909010.jpg (y las demás). No va dentro de public/.
+7. La migración de database/ va como fuente y referencia: NO ejecutarla además del SQL. El paso 3 ya la
+   deja registrada en la tabla migrations, así que un futuro "php artisan migrate" no la repite.
+8. Si el menú no muestra el botón nuevo, eliminar solo las vistas compiladas dentro de
+   storage/framework/views (conservar .gitignore y la carpeta). Si aparece "Route [piezas.identificar]
+   not defined", borrar bootstrap/cache/routes-*.php si existe.
+9. tests/ no se sube. No cambia .env, no requiere compilar frontend ni instalar dependencias.
+
+PRUEBA MANUAL
+- Ingresar con un usuario activo: en Operación aparece "Identificar pieza".
+- La pantalla dice "2995 piezas activas, 381 con imagen de referencia".
+- Desde el celular, "Sacar foto de la pieza" abre la cámara trasera; la foto se ve en pantalla
+  (achicada a 1568 px como máximo). "Identificar" queda deshabilitado hasta la Fase 3.
+- Abrir /piezas/referencia/909010: debe verse el dibujo de la pieza. /piezas/referencia/1 debe dar 404.
+
+ACTUALIZAR EL CATÁLOGO MÁS ADELANTE
+En localhost: php artisan piezas:importar "<ruta>\Destinos_Estiquetas_IA.xlsx" y
+php artisan piezas:sincronizar-imagenes "<carpeta>". Después regenerar 02-datos-catalogo.sql e
+imagenes-referencia.zip (pedírselo a Claude Code) y repetir los pasos 4 y 6.

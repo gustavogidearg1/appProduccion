@@ -31,6 +31,11 @@
         <i class="bi bi-tools me-2"></i>Hallazgo de mantenimiento
     </a>
 
+    <a href="{{ route('piezas.identificar') }}"
+       class="nav-link text-white rounded {{ request()->routeIs('piezas.*') ? 'bg-warning text-dark' : '' }}">
+        <i class="bi bi-camera me-2"></i>Identificar pieza
+    </a>
+
 </nav>
 
 <h6 class="text-uppercase text-warning mt-4 mb-3">
