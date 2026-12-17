@@ -41,7 +41,7 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('login') }}">
+                <form method="POST" action="{{ route('login') }}" data-login-form>
                     @csrf
 
                     <div class="mb-3">
@@ -76,8 +76,7 @@
                             id="password"
                             type="password"
                             name="password" autocomplete="current-password"
-                            class="form-control @error('password') is-invalid @enderror
-                        </div>"
+                            class="form-control @error('password') is-invalid @enderror"
                             required
                         >
 
@@ -89,6 +88,7 @@
                                 {{ $message }}
                             </div>
                         @enderror
+                        </div>
                     </div>
 
                     <div class="form-check mb-4">
@@ -112,7 +112,7 @@
                             </a>
                         @endif
 
-                        <button type="submit" class="btn btn-success rounded-pill py-2 fw-semibold">
+                        <button type="submit" class="btn btn-success rounded-pill py-2 fw-semibold" data-login-submit>
                             <i class="bi bi-box-arrow-in-right"></i>
                             Ingresar
                         </button>
@@ -131,5 +131,95 @@
             </div>
         </div>
     </main>
+
+    {{-- Aviso de carga: evita el doble envío (el segundo clic llegaba con el token ya vencido). --}}
+    <div class="login-cargando" data-login-cargando role="status" aria-live="polite" hidden>
+        <div class="login-cargando__caja">
+            <div class="login-cargando__logo">
+                <span class="login-cargando__anillo" aria-hidden="true"></span>
+                <img src="{{ asset('logos/ImgLogoCircular-SF-r.png') }}" width="52" height="52" alt="">
+            </div>
+            <div class="fw-bold fs-5 mt-3">Ingresando…</div>
+            <div class="text-muted small">Esperá unos segundos, por favor.</div>
+        </div>
+    </div>
+
+    <style>
+        .login-cargando {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            background: rgba(23, 62, 76, .55);
+            backdrop-filter: blur(3px);
+            animation: login-aparecer .2s ease-out;
+        }
+        .login-cargando[hidden] { display: none; }
+        .login-cargando__caja {
+            background: #fff;
+            border-radius: 1rem;
+            box-shadow: 0 1rem 3rem rgba(0, 0, 0, .25);
+            padding: 2rem 2.5rem;
+            text-align: center;
+            min-width: 260px;
+        }
+        .login-cargando__logo {
+            position: relative;
+            width: 84px;
+            height: 84px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .login-cargando__anillo {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 4px solid #e3eeec;
+            border-top-color: #17665d;
+            border-right-color: #f5a000;
+            animation: login-girar .9s linear infinite;
+        }
+        @keyframes login-girar { to { transform: rotate(360deg); } }
+        @keyframes login-aparecer { from { opacity: 0; } to { opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) {
+            .login-cargando, .login-cargando__anillo { animation-duration: 2.5s; }
+        }
+    </style>
+
+    <script>
+        (function () {
+            const form = document.querySelector('[data-login-form]');
+            const cargando = document.querySelector('[data-login-cargando]');
+            const boton = document.querySelector('[data-login-submit]');
+            if (!form || !cargando) return;
+
+            let enviando = false;
+
+            form.addEventListener('submit', function (e) {
+                if (enviando) {
+                    e.preventDefault();
+                    return;
+                }
+                enviando = true;
+                cargando.hidden = false;
+                // Se deshabilita después de que el navegador tomó el envío, para no cancelarlo.
+                setTimeout(function () { if (boton) boton.disabled = true; }, 0);
+            });
+
+            // Si se vuelve atrás con el navegador, la página puede restaurarse con el aviso abierto.
+            window.addEventListener('pageshow', function (e) {
+                if (e.persisted) {
+                    enviando = false;
+                    cargando.hidden = true;
+                    if (boton) boton.disabled = false;
+                }
+            });
+        })();
+    </script>
 </body>
 </html>
