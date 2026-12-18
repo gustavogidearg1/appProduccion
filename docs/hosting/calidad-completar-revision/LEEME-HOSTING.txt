@@ -1,0 +1,43 @@
+COMPLETAR CHASIS CON LA REVISIÓN VIGENTE DE CALIDAD
+===================================================
+
+Qué cambia
+----------
+- En el autocontrol de un chasis que quedó con la configuración anterior, el
+  botón ahora dice "Completar con la revisión vigente" cuando el chasis ya tiene
+  controles registrados.
+- Al usarlo:
+  * los controles ya registrados se conservan tal cual;
+  * los pendientes vacíos toman la definición de la revisión vigente;
+  * se agregan los controles de la revisión vigente que falten;
+  * se quitan solo los pendientes vacíos que la revisión vigente ya no incluye.
+  Queda todo anotado en "Historial de registros y correcciones".
+- Si no se puede aplicar (unidad entregada/cancelada, sin revisión vigente),
+  vuelve a la pantalla con un mensaje en rojo, ya no con la pantalla de error.
+
+Qué subir
+---------
+NO hay SQL para correr. NO hace falta autoload (no hay clases nuevas).
+
+1. cPanel > Administrador de archivos > carpeta raíz de la app
+   (la que contiene app/, resources/, vendor/).
+2. Subir archivos-codigo.zip a esa carpeta.
+3. Clic derecho > Extract. Acepta reemplazar estos 3 archivos:
+     app/Services/CalidadDocumental.php
+     app/Http/Controllers/PlanillaCalidadController.php
+     resources/views/produccion/planes/calidad/unidad.blade.php
+4. Borrar archivos-codigo.zip del servidor.
+
+Probar
+------
+Abrir el chasis 20465 (plan 1009):
+https://produccion.comofrasrl.com.ar/planes/8/productos/9/unidades/27/calidad
+Marcar la confirmación y apretar "Completar con la revisión vigente".
+Debe aparecer un mensaje verde con lo que se agregó y lo que se conservó.
+
+Atención
+--------
+Los controles obligatorios que se agregan quedan pendientes: el chasis no va a
+poder cerrar OK Calidad ni entregarse hasta completarlos.
+
+Recomendación de seguridad: en el .env del hosting poner APP_DEBUG=false.
