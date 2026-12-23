@@ -294,11 +294,11 @@ class TableroProduccionController extends Controller {
         foreach ($planesTodos->where('estado', '!=', 'cancelado') as $plan) {
             foreach ($plan->planProductos as $linea) {
                 foreach ($plan->avances as $avance) {
-                    $this->sumarUe($resumenUe, $pesos, $mesUe, $avance, $linea->producto_id, (float) $linea->cantidad);
+                    $this->sumarUe($resumenUe, $pesos, $mesUe, $avance, $linea->producto_id, (float) $linea->cantidad, 'plan:'.$plan->id, 'Plan #'.$plan->numero);
                 }
                 foreach ($linea->unidadesProduccion->where('estado', '!=', 'cancelada') as $unidad) {
                     foreach ($unidad->avances as $avance) {
-                        $this->sumarUe($resumenUe, $pesos, $mesUe, $avance, $linea->producto_id, 1);
+                        $this->sumarUe($resumenUe, $pesos, $mesUe, $avance, $linea->producto_id, 1, 'unidad:'.$unidad->id, 'Plan #'.$plan->numero.' · Chasis '.($unidad->chasis ?: 'unidad '.$unidad->numero_unidad));
                     }
                 }
             }
@@ -307,7 +307,7 @@ class TableroProduccionController extends Controller {
         return view('dashboard',compact('planes','filtros','clientes','productos','totales','tarjetas','unidadesVencidas','entregasEnRiesgo','mesUe','resumenUe','dias','meses','gantt','ancho','hoyX','hoy','ganttEtapas','sectoresGantt'));
     }
 
-    private function sumarUe($resumen, $pesos, string $mes, $avance, int $producto, float $cantidad): void
+    private function sumarUe($resumen, $pesos, string $mes, $avance, int $producto, float $cantidad, string $clave, string $origen): void
     {
         if ($avance->estado !== 'completada' || $avance->fecha_fin?->format('Y-m') !== $mes || !$avance->etapa) {
             return;
@@ -315,12 +315,16 @@ class TableroProduccionController extends Controller {
 
         $etapa = $avance->etapa;
         $peso = $pesos->get($producto.':'.$etapa->id);
-        $fila = $resumen->get($etapa->id, ['nombre' => $etapa->nombre, 'orden' => $etapa->orden, 'ue' => 0, 'sin_ue' => 0]);
+        $fila = $resumen->get($etapa->id, ['nombre' => $etapa->nombre, 'orden' => $etapa->orden, 'ue' => 0, 'sin_ue' => 0, 'detalle' => []]);
+        $item = $fila['detalle'][$clave] ?? ['origen' => $origen, 'ue' => 0, 'sin_ue' => 0];
         if ($peso) {
             $fila['ue'] += $cantidad * (float) $peso->ue;
+            $item['ue'] += $cantidad * (float) $peso->ue;
         } else {
             $fila['sin_ue'] += $cantidad;
+            $item['sin_ue'] += $cantidad;
         }
+        $fila['detalle'][$clave] = $item;
         $resumen->put($etapa->id, $fila);
     }
 }

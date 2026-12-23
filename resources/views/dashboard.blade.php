@@ -98,10 +98,7 @@
                 </div>
             </form>
         </details>
-        <p class="small text-muted">Los contadores muestran planes distintos por etapa: un plan con varios chasis en Corte cuenta como un solo plan en Corte.
-            Si sus chasis estan en etapas diferentes, el mismo plan puede aparecer en mas de una etapa; los contadores no se suman como un total de planes.
-            Se excluyen los planes anulados y las unidades canceladas. El detalle de abajo sigue mostrando las unidades de cada plan.
-            Hasta iniciar un avance individual, se usa la etapa general del plan. Las ventas anuladas y las asignaciones liberadas no cuentan como compromiso comercial.</p>
+
         @php
             $grupos = [
                 'Planeado / Lanzado' => ['Planificado', 'Planificada', 'Lanzado'],
@@ -243,53 +240,20 @@
                 </div>
             </details>
         @endif
-        <section id="ue-mensual" class="card shadow-sm mb-4">
-            <div class="card-header">
-                <h2 class="h5 mb-0">Unidades equivalentes por etapa</h2>
-            </div>
-            <div class="card-body">
-                <form method="GET" action="{{ url()->current() }}#ue-mensual"
-                    class="d-flex gap-2 align-items-center flex-wrap mb-3">
-                    @foreach (request()->except(['mes_ue', 'page']) as $clave => $valor)
-                        @if (is_scalar($valor))
-                            <input type="hidden" name="{{ $clave }}" value="{{ $valor }}">
-                        @endif
-                    @endforeach
-                    <label for="mes-ue">Mes de finalización</label>
-                    <input id="mes-ue" class="form-control w-auto" type="month" name="mes_ue"
-                        value="{{ $mesUe }}" required>
-                    <button class="btn btn-outline-primary">Ver mes</button>
-                </form>
-                <p class="small text-muted">Etapas completadas según su fecha de fin real, para el estado del plan
-                    seleccionado. Cada barra muestra su propio total. Una unidad puede pasar por varias etapas.</p>
-                @php($maxUe = $resumenUe->max('ue') ?: 1)
-                @forelse ($resumenUe as $fila)
-                    <div class="mb-2">
-                        <div class="d-flex justify-content-between gap-2">
-                            <span>{{ $fila['nombre'] }} @if ($fila['sin_ue'])
-                                    <small class="text-muted">· {{ $fila['sin_ue'] }} sin UE configurada</small>
-                                @endif
-                            </span>
-                            <strong>{{ number_format($fila['ue'], 2, ',', '.') }} UE</strong>
-                        </div>
-                        <div class="progress" style="height: .55rem" aria-hidden="true">
-                            <div class="progress-bar" style="width: {{ (100 * $fila['ue']) / $maxUe }}%"></div>
-                        </div>
-                    </div>
-                @empty
-                    <p class="mb-0">Sin etapas completadas en el mes seleccionado.</p>
-                @endforelse
-                @if ($resumenUe->isNotEmpty())
-                    <div class="border-top mt-3 pt-3 d-flex justify-content-between align-items-center gap-2">
-                        <span class="fw-semibold">Total de UE del mes</span>
-                        <strong class="fs-5">{{ number_format($resumenUe->sum('ue'), 2, ',', '.') }} UE</strong>
-                    </div>
-                @endif
-            </div>
-        </section>
         <div id="resultados-tablero" class="card shadow-sm mb-4">
-            <div class="card-header">
+            @php
+                $etapaAvance = filled($filtros['etapa'] ?? null)
+                    ? \App\Models\EtapaProduccion::where('activo', true)->where('alcance', 'unidad')->where('codigo', '!=', 'ENTREGADO')->where('nombre', $filtros['etapa'])->first()
+                    : null;
+            @endphp
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h2 class="h5 mb-0">Planes de producción</h2>
+                @if ($etapaAvance)
+                    <a class="btn btn-sm btn-success"
+                        href="{{ route('avances.etapa', array_filter(['etapa' => $etapaAvance->id, 'numero_plan' => $filtros['numero_plan'] ?? null, 'producto_id' => $filtros['producto_id'] ?? null])) }}">
+                        <i class="bi bi-ui-checks me-1"></i>Avanzar por etapa: {{ $etapaAvance->nombre }}
+                    </a>
+                @endif
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -370,6 +334,11 @@
                 </table>
             </div>
         </div>
+
+
+
+
+
         {{ $planes->links('pagination::bootstrap-5') }}
         @include('components.buscador-productos', [
             'productos' => $productos,
@@ -393,4 +362,66 @@
             @include('tablero.resumen')
         @endif
         @include('tablero.etapas')
-</div>@endsection
+        <details id="ue-mensual" class="card shadow-sm mb-4" @if (request()->filled('mes_ue')) open @endif>
+            <summary class="card-header h5 mb-0" style="cursor:pointer">Unidades equivalentes por etapa
+                <span class="small text-muted fw-normal">· {{ \Carbon\Carbon::createFromFormat('Y-m', $mesUe)->locale('es')->translatedFormat('F Y') }} · {{ number_format($resumenUe->sum('ue'), 2, ',', '.') }} UE</span>
+            </summary>
+            <div class="card-body">
+                <form method="GET" action="{{ url()->current() }}#ue-mensual"
+                    class="d-flex gap-2 align-items-center flex-wrap mb-3">
+                    @foreach (request()->except(['mes_ue', 'page']) as $clave => $valor)
+                        @if (is_scalar($valor))
+                            <input type="hidden" name="{{ $clave }}" value="{{ $valor }}">
+                        @endif
+                    @endforeach
+                    <label for="mes-ue">Mes de finalización</label>
+                    <input id="mes-ue" class="form-control w-auto" type="month" name="mes_ue"
+                        value="{{ $mesUe }}" required>
+                    <button class="btn btn-outline-primary">Ver mes</button>
+                </form>
+                <p class="small text-muted">Etapas completadas según su fecha de fin real, para el estado del plan
+                    seleccionado. Cada barra muestra su propio total. Una unidad puede pasar por varias etapas.
+                    Al lado de cada etapa figura de qué plan o chasis sale la suma.</p>
+                @php($maxUe = $resumenUe->max('ue') ?: 1)
+                @forelse ($resumenUe as $fila)
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between gap-2">
+                            <span>{{ $fila['nombre'] }} @if ($fila['sin_ue'])
+                                    <small class="text-muted">· {{ $fila['sin_ue'] }} sin UE configurada</small>
+                                @endif
+                            </span>
+                            <strong>{{ number_format($fila['ue'], 2, ',', '.') }} UE</strong>
+                        </div>
+                        <div class="progress" style="height: .55rem" aria-hidden="true">
+                            <div class="progress-bar" style="width: {{ (100 * $fila['ue']) / $maxUe }}%"></div>
+                        </div>
+                        @if (!empty($fila['detalle']))
+                            <div class="small text-muted mt-1">
+                                @foreach (collect($fila['detalle'])->sortBy('origen', SORT_NATURAL) as $item)
+                                    <span class="d-inline-block me-3">{{ $item['origen'] }}:
+                                        @if ($item['ue'] > 0 || !$item['sin_ue'])<strong>{{ number_format($item['ue'], 2, ',', '.') }} UE</strong>@endif
+                                        @if ($item['sin_ue'])<span>{{ $item['ue'] > 0 ? '+ ' : '' }}{{ number_format($item['sin_ue'], 0, ',', '.') }} sin UE</span>@endif
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @empty
+                    <p class="mb-0">Sin etapas completadas en el mes seleccionado.</p>
+                @endforelse
+                @if ($resumenUe->isNotEmpty())
+                    <div class="border-top mt-3 pt-3 d-flex justify-content-between align-items-center gap-2">
+                        <span class="fw-semibold">Total de UE del mes</span>
+                        <strong class="fs-5">{{ number_format($resumenUe->sum('ue'), 2, ',', '.') }} UE</strong>
+                    </div>
+                @endif
+            </div>
+        </details>
+</div>
+
+<p class="small text-muted">Los contadores muestran planes distintos por etapa: un plan con varios chasis en Corte cuenta como un solo plan en Corte.
+            Si sus chasis estan en etapas diferentes, el mismo plan puede aparecer en mas de una etapa; los contadores no se suman como un total de planes.
+            Se excluyen los planes anulados y las unidades canceladas. El detalle de abajo sigue mostrando las unidades de cada plan.
+            Hasta iniciar un avance individual, se usa la etapa general del plan. Las ventas anuladas y las asignaciones liberadas no cuentan como compromiso comercial.</p>
+
+            @endsection

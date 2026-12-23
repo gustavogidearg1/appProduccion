@@ -338,4 +338,10 @@ Route::middleware('auth')->prefix('calidad/hallazgos')->name('hallazgos.')->grou
     Route::get('/{hallazgo}/fotos/{movimiento}', [\App\Http\Controllers\HallazgoCalidadController::class, 'foto'])->whereNumber(['hallazgo', 'movimiento'])->name('foto');
 });
 require __DIR__.'/mantenimiento.php';
+// Avance por etapa: cargar la misma fecha real a varios chasis
+Route::middleware('auth')->group(function () {
+    Route::get('/avances/por-etapa', [\App\Http\Controllers\AvancePorEtapaController::class, 'index'])->name('avances.etapa');
+    Route::post('/avances/por-etapa', [\App\Http\Controllers\AvancePorEtapaController::class, 'guardar'])->name('avances.etapa.guardar');
+});
+
 require __DIR__.'/piezas.php';

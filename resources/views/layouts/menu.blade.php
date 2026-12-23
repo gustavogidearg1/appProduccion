@@ -21,6 +21,11 @@
         <i class="bi bi-phone me-2"></i>Producción móvil
     </a>
 
+    <a href="{{ route('avances.etapa') }}"
+       class="nav-link text-white rounded {{ request()->routeIs('avances.etapa*') ? 'bg-warning text-dark' : '' }}">
+        <i class="bi bi-ui-checks me-2"></i>Avance por etapa
+    </a>
+
     <a href="{{ route('hallazgos.create') }}"
        class="nav-link text-white rounded {{ request()->routeIs('hallazgos.create') ? 'bg-warning text-dark' : '' }}">
         <i class="bi bi-plus-circle me-2"></i>Hallazgo de calidad

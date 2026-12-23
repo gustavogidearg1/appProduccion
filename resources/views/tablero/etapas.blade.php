@@ -34,14 +34,6 @@
 <div class="col-md-4 d-flex gap-2"><button class="btn btn-primary">Filtrar Gantt</button><a class="btn btn-outline-secondary" href="{{ $vistaGantt ? route('gantt.sectores') : route('dashboard',array_intersect_key($filtros,array_flip(['estado','desde','hasta']))) }}#gantt-etapas">Limpiar filtros</a></div>
 </form>
 </details>
-@if (!$vistaGantt)
-<p class="small text-muted">Sector, plan y situación filtran solo este Gantt. Las fechas comparten el período elegido arriba. Las coincidencias se comparan con todos los planes del estado seleccionado, incluso al elegir un solo plan.</p>
-
-<p class="small text-muted">Cada sector puede incluir planes de otras páginas del tablero. Usa las fechas de «Avances del plan». Azul: planificado; verde: real registrado. Los avances individuales se consultan desde la ficha del chasis.</p>
-@else
-<p class="small text-muted">Azul indica lo planificado y verde lo registrado. Las coincidencias se comparan con todos los planes del estado elegido, incluso al filtrar un solo plan.</p>
-@endif
-<p class="small text-muted">«Coincide con» indica planes que ocupan el mismo sector al menos un día del período visible. Es una señal para revisar la carga: no significa que la capacidad esté excedida. Los planes anulados no cuentan como ocupación.</p>
 <div class="gantt-scroll"><table class="gantt-table" style="width:{{ $ancho+290 }}px">
 <colgroup><col style="width:290px"><col style="width:{{ $ancho }}px"></colgroup>
 <thead><tr><th class="gantt-label gantt-axis">Sector / plan</th><th class="gantt-axis">
@@ -64,5 +56,13 @@
 @empty<tr><td class="gantt-label text-muted">Sin planes</td><td></td></tr>@endforelse
 @empty<tr><td colspan="2" class="p-3 text-muted">No hay etapas que coincidan con los filtros y el período. Probá ampliar las fechas o mostrar etapas sin actividad en el período.</td></tr>@endforelse
 </tbody></table></div>
-<p class="small text-muted mt-2 mb-0">Sin fechas: sin planificar. Con una sola fecha: punto, sin duración supuesta. Abrí el número de plan para corregir sus fechas.</p>
+<p class="small text-muted mt-2">Sin fechas: sin planificar. Con una sola fecha: punto, sin duración supuesta. Abrí el número de plan para corregir sus fechas.</p>
+@if (!$vistaGantt)
+<p class="small text-muted">Sector, plan y situación filtran solo este Gantt. Las fechas comparten el período elegido arriba. Las coincidencias se comparan con todos los planes del estado seleccionado, incluso al elegir un solo plan.</p>
+
+<p class="small text-muted">Cada sector puede incluir planes de otras páginas del tablero. Usa las fechas de «Avances del plan». Azul: planificado; verde: real registrado. Los avances individuales se consultan desde la ficha del chasis.</p>
+@else
+<p class="small text-muted">Azul indica lo planificado y verde lo registrado. Las coincidencias se comparan con todos los planes del estado elegido, incluso al filtrar un solo plan.</p>
+@endif
+<p class="small text-muted mb-0">«Coincide con» indica planes que ocupan el mismo sector al menos un día del período visible. Es una señal para revisar la carga: no significa que la capacidad esté excedida. Los planes anulados no cuentan como ocupación.</p>
 </div></div>

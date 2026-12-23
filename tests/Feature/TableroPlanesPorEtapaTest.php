@@ -51,6 +51,23 @@ class TableroPlanesPorEtapaTest extends TestCase
         return app(TableroProduccionController::class)->index($r)->getData();
     }
 
+    public function test_ue_del_mes_detalla_plan_y_chasis_que_suman_en_cada_etapa(): void
+    {
+        $id=$this->plan(1006,2);
+        DB::table('avances_produccion')->where('plan_produccion_id',$id)->update(['estado'=>'completada','fecha_fin'=>'2026-12-10']);
+        Schema::table('producto_plazos_entrega',function($t){$t->integer('dias_habiles')->default(0);$t->boolean('desde_hoy')->default(false);});
+        DB::table('producto_plazos_entrega')->insert([['producto_id'=>1,'etapa_id'=>2,'activo'=>true,'ue'=>0.5],['producto_id'=>1,'etapa_id'=>3,'activo'=>true,'ue'=>0.25]]);
+        foreach (DB::table('unidades_produccion')->get() as $unidad) DB::table('avances_produccion')->insert(['unidad_produccion_id'=>$unidad->id,'etapa_id'=>3,'estado'=>'completada','fecha_inicio'=>'2026-12-01','fecha_fin'=>'2026-12-12']);
+        $ue=$this->tablero(['mes_ue'=>'2026-12'])['resumenUe']->keyBy('nombre');
+        $this->assertEqualsWithDelta(1.0,$ue['Corte']['ue'],0.0001);
+        $this->assertSame(['Plan #1006'],array_column($ue['Corte']['detalle'],'origen'));
+        $this->assertEqualsWithDelta(0.5,$ue['Pintura']['ue'],0.0001);
+        $this->assertEqualsCanonicalizing(['Plan #1006 · Chasis 1006-0','Plan #1006 · Chasis 1006-1'],array_column($ue['Pintura']['detalle'],'origen'));
+        $this->assertEqualsWithDelta(0.25,array_values($ue['Pintura']['detalle'])[0]['ue'],0.0001);
+        // La línea del producto B tiene cantidad 0: no suma unidades sin UE.
+        $this->assertSame(0.0,(float)$ue['Corte']['sin_ue']);
+    }
+
     public function test_cinco_chasis_cuentan_un_plan_y_el_detalle_conserva_las_cinco_unidades(): void
     {
         $id=$this->plan(1006,5);

@@ -1,0 +1,39 @@
+AVANCE POR ETAPA (cargar la misma fecha a varios chasis)
+=======================================================
+
+Qué agrega
+----------
+- Pantalla nueva "Avance por etapa" (menú Operación, debajo de Producción móvil):
+  /avances/por-etapa
+  Se elige una etapa (ej. Escoriado), se filtran plan / producto, se marcan los
+  chasis y se carga Inicio / Fin a todos juntos. Usa las mismas reglas que el
+  avance individual de cada chasis. Si uno no cumple, no se guarda ninguno.
+- Tablero: al hacer clic en una etapa (ej. Escoriado), en "Planes de producción"
+  aparece el botón "Avanzar por etapa: Escoriado".
+- Incluye también los cambios anteriores del tablero (panel de UE al final y
+  explicaciones del Gantt abajo). Si ya los subiste, se reemplazan por lo mismo.
+
+Qué subir
+---------
+NO hay SQL para correr.
+SÍ hace falta el autoload: hay una clase nueva (AvancePorEtapaController).
+
+1. cPanel > Administrador de archivos > carpeta raíz de la app
+   (la que contiene app/, resources/, routes/, vendor/).
+2. Subir archivos-codigo.zip > clic derecho > Extract > reemplazar:
+     app/Http/Controllers/AvancePorEtapaController.php   (NUEVO)
+     app/Http/Controllers/TableroProduccionController.php
+     routes/web.php
+     resources/views/produccion/avance-etapa/index.blade.php   (NUEVO)
+     resources/views/layouts/menu.blade.php
+     resources/views/dashboard.blade.php
+     resources/views/tablero/etapas.blade.php
+3. Subir autoload-composer.zip a la MISMA carpeta raíz > Extract > reemplazar
+   (vendor/autoload.php y vendor/composer/*). OBLIGATORIO: sin esto aparece
+   "Target class [App\Http\Controllers\AvancePorEtapaController] does not exist".
+4. Borrar los dos ZIP del servidor.
+
+Probar
+------
+- Menú > Avance por etapa > elegir Escoriado.
+- Tablero > clic en la etapa Escoriado > botón "Avanzar por etapa: Escoriado".

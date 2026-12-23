@@ -1,0 +1,33 @@
+TABLERO: PANEL DE UE AL FINAL Y EXPLICACIONES DEL GANTT ABAJO
+=============================================================
+
+Qué cambia
+----------
+- "Unidades equivalentes por etapa" pasa al final del tablero y aparece
+  contraído. Se abre con un clic en el título. El título muestra el mes y el
+  total de UE. Al apretar "Ver mes" vuelve abierto.
+- Debajo de cada etapa se ve de qué plan o chasis sale la suma de UE
+  (ej.: "Plan #1009 · Chasis 20465: 0,50 UE").
+- "Gantt por sector · Comparar planes": las explicaciones pasan debajo del
+  gráfico, después de "Sin fechas: sin planificar...". También se ve en la
+  pantalla "Gantt por sector" del menú (usa la misma vista).
+
+Qué subir
+---------
+NO hay SQL para correr. NO hace falta autoload (no hay clases nuevas).
+
+1. cPanel > Administrador de archivos > carpeta raíz de la app
+   (la que contiene app/, resources/, vendor/).
+2. Subir archivos-codigo.zip a esa carpeta.
+3. Clic derecho > Extract. Acepta reemplazar estos 3 archivos:
+     app/Http/Controllers/TableroProduccionController.php
+     resources/views/dashboard.blade.php
+     resources/views/tablero/etapas.blade.php
+4. Borrar archivos-codigo.zip del servidor.
+
+Probar
+------
+https://produccion.comofrasrl.com.ar/dashboard
+- Al final de la página: "Unidades equivalentes por etapa" contraído.
+- Abrirlo: debajo de cada barra, el detalle por plan / chasis.
+- En el Gantt: las explicaciones debajo del gráfico.
