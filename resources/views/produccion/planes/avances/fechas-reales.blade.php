@@ -10,6 +10,17 @@
 @method('PUT')
 <input type="hidden" name="version_fechas" value="{{ old('version_fechas', $fechasUnidad['versionFechas']) }}">
 <input type="hidden" name="vista_fechas" id="vista-fechas" value="{{ old('vista_fechas', 'activas') === 'todas' ? 'todas' : 'activas' }}">
+<div class="border border-primary rounded p-3 mb-3 bg-light" id="fecha-todas-etapas">
+<strong class="d-block mb-2">Fecha de todas las etapas</strong>
+<div class="row g-2 align-items-end">
+<div class="col-6 col-md-3"><label class="form-label small" for="todas-inicio">Inicio</label><input id="todas-inicio" type="date" class="form-control" max="{{ today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d') }}"></div>
+<div class="col-6 col-md-3"><label class="form-label small" for="todas-fin">Fin</label><input id="todas-fin" type="date" class="form-control" max="{{ today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d') }}"></div>
+<div class="col-md-3"><label class="form-label small" for="todas-hasta">Hasta la etapa</label><select id="todas-hasta" class="form-select"></select></div>
+<div class="col-md-3 d-flex gap-2"><button type="button" class="btn btn-outline-secondary" id="todas-mismo-dia">Mismo dia</button><button type="button" class="btn btn-primary flex-grow-1" id="todas-aplicar">Aplicar</button></div>
+</div>
+<div class="small text-muted mt-2">Completa las etapas pendientes, salvo OK Calidad, hasta la elegida. No reemplaza fechas ya cargadas; si una etapa en proceso ya tiene inicio, solo le pone el fin. Si alguna fue otro dia, corregila abajo antes de guardar.</div>
+<div class="small mt-1" id="todas-mensaje" role="status" aria-live="polite"></div>
+</div>
 <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Mostrar etapas del chasis">
 <button type="button" id="fechas-activas" class="btn btn-primary" aria-pressed="true">Pendientes / En proceso</button>
 <button type="button" id="fechas-todas" class="btn btn-outline-primary" aria-pressed="false" title="Mostrar todas las etapas"><span class="d-none d-sm-inline">Mostrar </span>todos</button>
@@ -23,7 +34,7 @@
     $finFecha=old('fechas.'.$etapaFecha->id.'.fecha_fin', $avanceFecha?->fecha_fin?->format('Y-m-d'));
     $fechaEditada=(string) $inicioFecha !== (string) $avanceFecha?->fecha_inicio?->format('Y-m-d') || (string) $finFecha !== (string) $avanceFecha?->fecha_fin?->format('Y-m-d');
 @endphp
-<div class="border rounded p-3 mb-2" data-fila-fechas data-estado-original="{{ $avanceFecha?->estado ?? 'pendiente' }}" @if (old('vista_fechas', 'activas') !== 'todas' && $avanceFecha?->estado === 'completada' && !$fechaEditada) hidden @endif>
+<div class="border rounded p-3 mb-2" data-fila-fechas data-codigo="{{ $etapaFecha->codigo }}" data-nombre="{{ $etapaFecha->nombre }}" data-estado-original="{{ $avanceFecha?->estado ?? 'pendiente' }}" @if (old('vista_fechas', 'activas') !== 'todas' && $avanceFecha?->estado === 'completada' && !$fechaEditada) hidden @endif>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><strong>{{ $etapaFecha->nombre }}</strong><span class="badge bg-secondary" data-estado-fechas>{{ ['pendiente'=>'Pendiente','en_proceso'=>'En proceso','completada'=>'Completada'][$avanceFecha?->estado ?? 'pendiente'] ?? 'Pendiente' }}</span></div>
 @if ($avanceFecha?->heredado_plan)
 <div class="small">Inicio: {{ $avanceFecha->fecha_inicio?->format('d/m/Y') ?: '-' }} · Fin: {{ $avanceFecha->fecha_fin?->format('d/m/Y') ?: '-' }}</div>
@@ -32,7 +43,7 @@
 <div class="row g-2 align-items-end">
 <div class="col-6 col-md-4"><label class="form-label small" for="inicio-real-{{ $etapaFecha->id }}">Inicio real</label><input id="inicio-real-{{ $etapaFecha->id }}" type="date" class="form-control" name="fechas[{{ $etapaFecha->id }}][fecha_inicio]" data-inicio-real data-original="{{ $avanceFecha?->fecha_inicio?->format('Y-m-d') }}" value="{{ $inicioFecha }}" max="{{ today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d') }}"></div>
 <div class="col-6 col-md-4"><label class="form-label small" for="fin-real-{{ $etapaFecha->id }}">Fin real</label><input id="fin-real-{{ $etapaFecha->id }}" type="date" class="form-control" name="fechas[{{ $etapaFecha->id }}][fecha_fin]" data-fin-real data-original="{{ $avanceFecha?->fecha_fin?->format('Y-m-d') }}" value="{{ $finFecha }}" max="{{ today(\App\Services\EstimadorEntrega::ZONA)->format('Y-m-d') }}"></div>
-<div class="col-md-4"><button type="button" class="btn btn-sm btn-outline-secondary" data-mismo-dia>Mismo dia</button></div>
+<div class="col-md-4 d-flex gap-2"><button type="button" class="btn btn-sm btn-outline-secondary" data-mismo-dia>Mismo dia</button><button type="button" class="btn btn-sm btn-outline-danger" data-deshacer title="Volver a las fechas guardadas">Deshacer</button></div>
 </div>
 @endif
 </div>
@@ -87,6 +98,33 @@
    inicio.value=fecha;fin.value=fecha;actualizar();
   });
  });
+ // Fecha de todas las etapas: completa las pendientes (salvo OK Calidad) hasta la etapa elegida.
+ const tInicio=document.getElementById('todas-inicio'),tFin=document.getElementById('todas-fin'),tHasta=document.getElementById('todas-hasta'),tMensaje=document.getElementById('todas-mensaje');
+ const candidatas=filas.filter(f=>f.querySelector('[data-inicio-real]') && f.dataset.estadoOriginal!=='completada' && f.dataset.codigo!=='OK_CALIDAD');
+ candidatas.forEach((f,i)=>tHasta.add(new Option(f.dataset.nombre,String(i),false,i===candidatas.length-1)));
+ if (!candidatas.length) document.getElementById('fecha-todas-etapas').hidden=true;
+ document.getElementById('todas-mismo-dia').addEventListener('click',()=>{
+  const fecha=tInicio.value||tFin.value;
+  if (!fecha) {tInicio.focus();tMensaje.textContent='Indica primero una fecha.';return;}
+  tInicio.value=fecha;tFin.value=fecha;
+ });
+ document.getElementById('todas-aplicar').addEventListener('click',()=>{
+  if (!tInicio.value) {tInicio.focus();tMensaje.textContent='Indica al menos la fecha de inicio (o usa Mismo dia).';return;}
+  if (tFin.value && tFin.value<tInicio.value) {tMensaje.textContent='El fin no puede ser anterior al inicio.';return;}
+  let aplicadas=0;
+  candidatas.slice(0,Number(tHasta.value)+1).forEach(f=>{
+   const inicio=f.querySelector('[data-inicio-real]'),fin=f.querySelector('[data-fin-real]');let cambio=false;
+   if (!inicio.value) {inicio.value=tInicio.value;cambio=true;}
+   if (tFin.value && !fin.value) {fin.value=tFin.value<inicio.value ? inicio.value : tFin.value;cambio=true;}
+   if (cambio) aplicadas++;
+  });
+  actualizar();
+  tMensaje.textContent=aplicadas ? `Fecha aplicada a ${aplicadas} etapas. Revisalas y pulsa Guardar todas las fechas reales.` : 'No habia etapas pendientes sin fecha hasta la elegida.';
+ });
+ filas.forEach(fila=>fila.querySelector('[data-deshacer]')?.addEventListener('click',()=>{
+  const inicio=fila.querySelector('[data-inicio-real]'),fin=fila.querySelector('[data-fin-real]');
+  inicio.value=inicio.dataset.original;fin.value=fin.dataset.original;actualizar();
+ }));
  form.addEventListener('submit',evento=>{
   if (enviando) {evento.preventDefault();return;}
   if (evento.defaultPrevented) return;

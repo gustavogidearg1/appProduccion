@@ -1,0 +1,18 @@
+﻿FECHA DE TODAS LAS ETAPAS (avance individual y Producción móvil)
+================================================================
+
+Qué cambia
+----------
+- En "Cargar fechas reales de varias etapas" aparece arriba un recuadro
+  "Fecha de todas las etapas": Inicio, Fin, Mismo dia, "Hasta la etapa" y Aplicar.
+  Completa las etapas pendientes (salvo OK Calidad) hasta la elegida, sin pisar
+  fechas ya cargadas. Después se corrige la que haya sido otro día y se guarda.
+- Cada etapa tiene un botón "Deshacer" que vuelve a las fechas guardadas.
+
+Qué subir
+---------
+NO hay SQL. NO hace falta autoload.
+1. cPanel > Administrador de archivos > carpeta raíz de la app.
+2. Subir archivos-codigo.zip > Extract > reemplazar:
+     resources/views/produccion/planes/avances/fechas-reales.blade.php
+3. Borrar el ZIP del servidor.
