@@ -1,0 +1,16 @@
+﻿VENTAS: NÚMERO DE PLAN Y ORDEN POR ENTREGA
+==========================================
+
+Qué cambia
+----------
+- En la disponibilidad de /ventas, al lado de cada chasis se ve "Plan #NNNN".
+- Dentro de cada producto, los chasis se ordenan por entrega estimada, de la
+  más próxima a la más lejana. Los que no tienen fecha van al final.
+
+Qué subir
+---------
+NO hay SQL. NO hace falta autoload.
+1. cPanel > Administrador de archivos > carpeta raíz de la app.
+2. Subir archivos-codigo.zip > Extract > reemplazar:
+     resources/views/ventas/index.blade.php
+3. Borrar el ZIP del servidor.

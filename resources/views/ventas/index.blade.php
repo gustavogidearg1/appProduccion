@@ -121,7 +121,7 @@
                         </thead>
 
                         <tbody>
-                            @foreach ($unidadesProducto as $unidad)
+                            @foreach ($unidadesProducto->sortBy(fn ($u) => sprintf('%s-%010d-%s', $u->estimacion_entrega['fecha'] ?? '9999-12-31', $u->planProducto?->plan?->numero ?? 0, $u->chasis), SORT_NATURAL) as $unidad)
                                 @php
                                     $producto = $unidad->planProducto?->producto;
 
@@ -145,6 +145,9 @@
                                             </span>
                                         @else
                                             -
+                                        @endif
+                                        @if ($unidad->planProducto?->plan)
+                                            <span class="small text-muted ms-1">Plan #{{ $unidad->planProducto->plan->numero }}</span>
                                         @endif
                                     </td>
 
