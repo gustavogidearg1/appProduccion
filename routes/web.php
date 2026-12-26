@@ -49,6 +49,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/planes/{plan}', [PlanProduccionController::class, 'show'])
         ->name('planes.show');
 
+    Route::get('/planes/{plan}/informe', [PlanProduccionController::class, 'informe'])
+        ->name('planes.informe');
+
+    Route::put('/planes/{plan}/fechas', [PlanProduccionController::class, 'actualizarFechas'])
+        ->name('planes.fechas');
+
     Route::post(
         '/planes/{plan}/productos/{planProducto}/generar-unidades',
         [PlanProduccionController::class, 'generarUnidades']

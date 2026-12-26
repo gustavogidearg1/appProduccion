@@ -1,0 +1,28 @@
+﻿INFORME DEL PLAN (imprimible) + ENTREGA POR CRONOGRAMA + EDITAR FECHAS DEL PLAN
+================================================================================
+
+Este paquete INCLUYE el anterior "entrega-cronograma-fechas-plan".
+Si todavía no subiste aquel, subí solo este.
+
+Qué agrega
+----------
+- Botón "Informe del plan" en la pantalla del plan (se abre en otra pestaña):
+  /planes/{plan}/informe
+  1. Datos del plan y productos.
+  2. Cronograma del plan: inicio/fin planificado, inicio/fin real y desvío.
+  3. Resumen por unidad: cliente/venta, etapa actual, entrega estimada, calidad.
+  4. Proceso por unidad: etapas del chasis (previsto según plan y real),
+     cómo se calculó la entrega y resumen de calidad con los observados.
+  Botones: "Imprimir / guardar PDF" e "Incluir detalle de controles".
+
+Qué subir
+---------
+NO hay SQL. NO hace falta autoload (no hay clases nuevas).
+1. cPanel > Administrador de archivos > carpeta raíz de la app.
+2. Subir archivos-codigo.zip > Extract > reemplazar:
+     app/Services/EstimadorEntrega.php
+     app/Http/Controllers/PlanProduccionController.php
+     routes/web.php
+     resources/views/produccion/planes/unidades.blade.php
+     resources/views/produccion/planes/informe.blade.php   (NUEVO)
+3. Borrar el ZIP del servidor.

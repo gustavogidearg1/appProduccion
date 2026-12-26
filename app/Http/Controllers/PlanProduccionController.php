@@ -234,6 +234,153 @@ class PlanProduccionController extends Controller
         return redirect()->route('planes.productos.unidades', [$plan, $planProducto]);
     }
 
+    /** Informe imprimible del plan: cronograma planificado vs. real, y por unidad su proceso, entrega y calidad. */
+    public function informe(Request $request, PlanProduccion $plan)
+    {
+        $detalle = $request->boolean('detalle');
+        $plan->load([
+            'avances.etapa',
+            'planProductos.producto',
+            'planProductos.unidadesProduccion' => fn ($q) => $q->orderBy('numero_unidad')->orderBy('id'),
+            'planProductos.unidadesProduccion.avances.etapa',
+            'planProductos.unidadesProduccion.cliente',
+            'planProductos.unidadesProduccion.controlesCalidad.control',
+            'planProductos.unidadesProduccion.asignaciones.detalle.venta.cliente',
+        ]);
+        $calendario = new \App\Services\EstimadorEntrega;
+        $plazos = DB::table('producto_plazos_entrega')->where('activo', true)
+            ->whereIn('producto_id', $plan->planProductos->pluck('producto_id'))->get()
+            ->keyBy(fn ($r) => $r->producto_id.':'.$r->etapa_id);
+
+        $etapasPlan = \App\Services\SectoresProduccion::ordenar(EtapaProduccion::where('activo', true)->where('alcance', 'plan')->get());
+        $avancesPlan = $plan->avances->whereNull('unidad_produccion_id')->keyBy('etapa_id');
+        $cronograma = $etapasPlan->map(function ($etapa) use ($avancesPlan, $calendario) {
+            $a = $avancesPlan->get($etapa->id);
+            $desvio = null;
+            if ($a?->fecha_fin_planificada && $a?->fecha_fin) {
+                $desvio = $this->habilesConSigno($calendario, $a->fecha_fin_planificada->format('Y-m-d'), $a->fecha_fin->format('Y-m-d'));
+            }
+            return ['etapa' => $etapa, 'avance' => $a, 'desvio' => $desvio];
+        });
+        $prepintura = $etapasPlan->firstWhere('codigo', 'PREPINTURA');
+        $finPrepintura = $prepintura ? ($avancesPlan->get($prepintura->id)?->fecha_fin_planificada ?? $avancesPlan->get($prepintura->id)?->fecha_inicio_planificada) : null;
+
+        $etapasUnidad = EtapaProduccion::where('activo', true)->where('alcance', 'unidad')->orderBy('orden')->get();
+        $unidades = collect();
+        foreach ($plan->planProductos as $linea) {
+            $linea->setRelation('plan', $plan);
+            $diasPrepintura = $prepintura ? $plazos->get($linea->producto_id.':'.$prepintura->id)?->dias_habiles : null;
+            foreach ($linea->unidadesProduccion as $unidad) {
+                $unidad->setRelation('planProducto', $linea);
+                $efectivos = \App\Services\AvancesUnidad::efectivos($unidad)->keyBy('etapa_id');
+                $etapas = $etapasUnidad->map(function ($etapa) use ($efectivos, $plazos, $linea, $finPrepintura, $diasPrepintura, $calendario) {
+                    // Fin previsto según el cronograma: fin de Prepintura + (plazo de Prepintura - plazo restante de la etapa).
+                    $previsto = null;
+                    if ($finPrepintura && $diasPrepintura !== null && $etapa->codigo !== 'ENTREGADO') {
+                        $restantes = $etapa->codigo === 'OK_CALIDAD' ? 0 : $plazos->get($linea->producto_id.':'.$etapa->id)?->dias_habiles;
+                        if ($restantes !== null && $restantes <= $diasPrepintura) {
+                            $previsto = $calendario->sumarHabiles($finPrepintura->format('Y-m-d'), (int) $diasPrepintura - (int) $restantes);
+                        }
+                    }
+                    return ['etapa' => $etapa, 'avance' => $efectivos->get($etapa->id), 'previsto' => $previsto];
+                });
+                $asignacion = $unidad->asignaciones->filter(fn ($a) => in_array($a->estado, ['reservada', 'asignada']) && $a->detalle?->venta && $a->detalle->venta->estado !== 'anulada')->sortByDesc('id')->first();
+                $controles = $unidad->controlesCalidad;
+                $calidad = [
+                    'total' => $controles->count(),
+                    'aprobado' => $controles->where('resultado', 'aprobado')->count(),
+                    'no_aplica' => $controles->where('resultado', 'no_aplica')->count(),
+                    'observado' => $controles->where('resultado', 'observado')->count(),
+                    'pendiente' => $controles->where('resultado', 'pendiente')->count(),
+                    'obligatorios_pendientes' => $controles->filter(fn ($r) => !empty(\App\Services\CalidadDocumental::definicion($r)['obligatorio']) && !in_array($r->resultado, ['aprobado', 'no_aplica']))->count(),
+                    'revision' => \App\Services\CalidadDocumental::revision($unidad->calidad_revision_id),
+                    'observados' => $controles->where('resultado', 'observado')->values(),
+                ];
+                $unidades->push([
+                    'unidad' => $unidad,
+                    'linea' => $linea,
+                    'estimacion' => $calendario->calcular($unidad),
+                    'etapas' => $etapas,
+                    'venta' => $asignacion?->detalle?->venta,
+                    'reserva' => $asignacion?->estado,
+                    'cliente' => $asignacion?->detalle?->venta?->cliente ?? $unidad->cliente,
+                    'calidad' => $calidad,
+                ]);
+            }
+        }
+
+        return view('produccion.planes.informe', compact('plan', 'cronograma', 'unidades', 'detalle'));
+    }
+
+    /** Edita las fechas planificadas del plan y, si se pide, corre las etapas del plan que no empezaron. */
+    public function actualizarFechas(Request $request, PlanProduccion $plan)
+    {
+        $datos = $request->validate([
+            'fecha_planificada' => ['nullable', 'date_format:Y-m-d'],
+            'fecha_fin_planificada' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:fecha_planificada'],
+            'correr_etapas' => ['nullable', 'boolean'],
+        ], [
+            'fecha_fin_planificada.after_or_equal' => 'La finalización planificada no puede ser anterior a la fecha planificada.',
+        ]);
+        if ($plan->estado === 'cancelado') {
+            throw ValidationException::withMessages(['fecha_planificada' => 'El plan está anulado: no se pueden cambiar sus fechas.']);
+        }
+        $movidas = DB::transaction(function () use ($plan, $datos) {
+            $plan = PlanProduccion::whereKey($plan->id)->lockForUpdate()->firstOrFail();
+            $anterior = $plan->fecha_planificada?->format('Y-m-d');
+            $nueva = $datos['fecha_planificada'] ?? null;
+            $movidas = 0;
+            if (!empty($datos['correr_etapas']) && $anterior && $nueva && $anterior !== $nueva) {
+                $calendario = new \App\Services\EstimadorEntrega;
+                $delta = $this->habilesConSigno($calendario, $anterior, $nueva);
+                $avances = $plan->avances()->whereNull('unidad_produccion_id')->where('estado', 'pendiente')
+                    ->whereNull('fecha_inicio')->lockForUpdate()->get();
+                foreach ($avances as $avance) {
+                    $cambios = [];
+                    foreach (['fecha_inicio_planificada', 'fecha_fin_planificada'] as $campo) {
+                        if ($avance->$campo) {
+                            $cambios[$campo] = $this->moverHabiles($calendario, $avance->$campo->format('Y-m-d'), $delta);
+                        }
+                    }
+                    if ($cambios) {
+                        $avance->update($cambios);
+                        $movidas++;
+                    }
+                }
+            }
+            $plan->update(['fecha_planificada' => $nueva, 'fecha_fin_planificada' => $datos['fecha_fin_planificada'] ?? null]);
+            return $movidas;
+        });
+
+        return back()->with('success', 'Fechas del plan actualizadas.'.($movidas ? " Se corrieron $movidas etapas del plan que no habían empezado." : ''));
+    }
+
+    /** Días hábiles de $desde a $hasta: positivo si $hasta es posterior, negativo si es anterior. */
+    private function habilesConSigno(\App\Services\EstimadorEntrega $calendario, string $desde, string $hasta): int
+    {
+        $signo = $hasta > $desde ? 1 : -1;
+        $f = \Carbon\CarbonImmutable::parse($desde);
+        $fin = \Carbon\CarbonImmutable::parse($hasta);
+        $n = 0;
+        while (!$f->equalTo($fin)) {
+            $f = $f->addDays($signo);
+            if ($calendario->habil($f)) $n++;
+        }
+        return $signo * $n;
+    }
+
+    /** Mueve una fecha $dias hábiles (hacia atrás si es negativo). */
+    private function moverHabiles(\App\Services\EstimadorEntrega $calendario, string $fecha, int $dias): string
+    {
+        $f = \Carbon\CarbonImmutable::parse($fecha);
+        $paso = $dias >= 0 ? 1 : -1;
+        for ($restantes = abs($dias); $restantes > 0; ) {
+            $f = $f->addDays($paso);
+            if ($calendario->habil($f)) $restantes--;
+        }
+        return $f->toDateString();
+    }
+
     public function store(Request $request)
     {
         $datos = $request->validate([

@@ -1,0 +1,33 @@
+﻿ENTREGA ESTIMADA SEGÚN CRONOGRAMA DEL PLAN + EDITAR FECHAS DEL PLAN
+====================================================================
+
+Qué cambia
+----------
+1. Entrega estimada: mientras el chasis está en etapas del plan (Planificado ...
+   Prepintura), se calcula con el cronograma del plan:
+     fin planificado de Prepintura + plazo de Prepintura (tabla de Plazos)
+     + atraso real (etapa terminada después de lo planificado, o en proceso con
+       su fin planificado vencido).
+   Las etapas que siguen "Pendiente" no generan atraso.
+   En etapas del chasis (Escoriado, Lavado, Fondo...) sigue igual: fecha real
+   de la etapa + su plazo, y "Calcular siempre desde hoy" cuando está tildado.
+   Planes sin fechas planificadas por etapa: siguen usando la tabla.
+2. En la pantalla de unidades del plan aparece "Editar fechas del plan"
+   (fecha planificada y finalización planificada). Opcional: correr las fechas
+   planificadas de las etapas que no empezaron la misma cantidad de días hábiles.
+
+Qué subir
+---------
+NO hay SQL. NO hace falta autoload (no hay clases nuevas).
+1. cPanel > Administrador de archivos > carpeta raíz de la app.
+2. Subir archivos-codigo.zip > Extract > reemplazar:
+     app/Services/EstimadorEntrega.php
+     app/Http/Controllers/PlanProduccionController.php
+     routes/web.php
+     resources/views/produccion/planes/unidades.blade.php
+3. Borrar el ZIP del servidor.
+
+Probar
+------
+/planes/471/productos/511/unidades (plan #1010): la entrega estimada debe
+pasar de 05/04/2027 a 29/03/2027 (22/03 + 5 días hábiles de Prepintura).

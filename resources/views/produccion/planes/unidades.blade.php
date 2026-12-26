@@ -25,6 +25,9 @@
                 <a href="{{ route('planes.avances', $plan) }}" class="btn btn-success">
                     Avances del plan
                 </a>
+                <a href="{{ route('planes.informe', $plan) }}" target="_blank" class="btn btn-outline-primary">
+                    <i class="bi bi-printer me-1"></i>Informe del plan
+                </a>
             </div>
         </div>
 
@@ -43,6 +46,30 @@
                     <div class="col-md-4"><strong>Finalización planificada</strong><div>{{ $plan->fecha_fin_planificada?->format('d/m/Y') ?? '-' }}</div></div>
                     <div class="col-12"><strong>Observaciones generales</strong><div style="white-space: pre-line">{{ $plan->observaciones ?: '-' }}</div></div>
                 </div>
+                @if ($plan->estado !== 'cancelado')
+                    <details class="mt-3" id="editar-fechas-plan" @if ($errors->hasAny(['fecha_planificada', 'fecha_fin_planificada'])) open @endif>
+                        <summary class="btn btn-sm btn-outline-primary">Editar fechas del plan</summary>
+                        <form method="POST" action="{{ route('planes.fechas', $plan) }}" class="border rounded p-3 mt-2">
+                            @csrf
+                            @method('PUT')
+                            @if ($errors->hasAny(['fecha_planificada', 'fecha_fin_planificada']))
+                                <div class="alert alert-danger py-2">{{ $errors->first('fecha_planificada') ?: $errors->first('fecha_fin_planificada') }}</div>
+                            @endif
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-4"><label class="form-label" for="plan-fecha-inicio">Fecha planificada</label>
+                                    <input class="form-control" type="date" id="plan-fecha-inicio" name="fecha_planificada" value="{{ old('fecha_planificada', $plan->fecha_planificada?->format('Y-m-d')) }}"></div>
+                                <div class="col-md-4"><label class="form-label" for="plan-fecha-fin">Finalización planificada</label>
+                                    <input class="form-control" type="date" id="plan-fecha-fin" name="fecha_fin_planificada" value="{{ old('fecha_fin_planificada', $plan->fecha_fin_planificada?->format('Y-m-d')) }}"></div>
+                                <div class="col-md-4"><button class="btn btn-primary">Guardar fechas</button></div>
+                                <div class="col-12"><div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="correr_etapas" value="1" id="correr-etapas" @checked(old('correr_etapas', true))>
+                                    <label class="form-check-label" for="correr-etapas">Correr también las fechas planificadas de las etapas del plan que todavía no empezaron (la misma cantidad de días hábiles que se mueve la fecha planificada).</label>
+                                </div></div>
+                            </div>
+                            <p class="small text-muted mb-0 mt-2">Las fechas reales no se modifican. Las fechas de cada etapa también se pueden ajustar una por una desde «Avances del plan».</p>
+                        </form>
+                    </details>
+                @endif
             </div>
         </div>
 
