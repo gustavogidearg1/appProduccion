@@ -15,6 +15,7 @@ class MantenimientoTest extends TestCase {
   (require database_path('migrations/2026_11_13_230000_create_mantenimiento.php'))->up();
   (require database_path('migrations/2026_11_14_000000_create_mantenimiento_fotos.php'))->up();
   (require database_path('migrations/2026_11_14_130000_add_liberacion_mantenimiento.php'))->up();
+  (require database_path('migrations/2026_12_26_100000_mantenimiento_fase1.php'))->up();
   Schema::connection('club_comofra')->create('users',function($t){$t->id();$t->string('name');$t->string('email')->nullable();$t->boolean('activo');$t->unsignedBigInteger('company_id');});
   $u=new MantenimientoAdminPrueba; $u->forceFill(['id'=>1,'name'=>'Prueba','activo'=>true,'company_id'=>1]); $this->actingAs($u);
  }

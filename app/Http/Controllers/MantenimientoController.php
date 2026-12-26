@@ -66,11 +66,11 @@ class MantenimientoController extends Controller
         $ordenesAbiertas = DB::table('mantenimiento_ordenes')->where('company_id',$this->empresa($q))->where(fn ($b) => $b->whereIn('estado',['pendiente','en_proceso'])->orWhere('estado_liberacion','pendiente'))->count();
         return view('mantenimiento.index', compact('editar','tareas','maquinas','estadisticas','etiquetas','ordenesAbiertas'));
     }
-    public function maquinaForm(Request $q) { $this->escritura($q); $m=null; return view('mantenimiento.maquina-form',compact('m')); }
+    public function maquinaForm(Request $q) { $this->escritura($q); $m=null; return view('mantenimiento.maquina-form',compact('m')+['editarMant'=>true]); }
     public function maquinaGuardar(Request $q, ?int $id = null)
     {
         $this->escritura($q); $empresa=$this->empresa($q);
-        $d=$q->validate(['numero'=>['required','string','max:60',Rule::unique('mantenimiento_maquinas')->where('company_id',$empresa)->ignore($id)],'nombre'=>'required|string|max:255','marca'=>'nullable|string|max:255','sector'=>'nullable|string|max:255','grado'=>'required|integer|between:1,3','estado'=>['required',Rule::in(['activa','fuera_servicio','vendida','desarmada'])],'observaciones'=>'nullable|string|max:10000']);
+        $d=$q->validate(['numero'=>['required','string','max:60',Rule::unique('mantenimiento_maquinas')->where('company_id',$empresa)->ignore($id)],'nombre'=>'required|string|max:255','marca'=>'nullable|string|max:255','sector'=>'nullable|string|max:255','grado'=>'required|integer|between:1,3','estado'=>['required',Rule::in(['activa','fuera_servicio','vendida','desarmada'])],'observaciones'=>'nullable|string|max:10000','tipo_maquina_id'=>['nullable','integer',Rule::exists('mantenimiento_tipos_maquina','id')->where('company_id',$empresa)],'serie'=>'nullable|string|max:120','modelo'=>'nullable|string|max:120','anio'=>'nullable|integer|between:1900,2100']);
         $id=DB::transaction(function () use ($q,$id,$d,$empresa) {
             if ($id) { $m=$this->equipo($q,$id,true); $this->version($q,$m); DB::table('mantenimiento_maquinas')->where('id',$id)->update($d+['version'=>$m->version+1,'updated_at'=>now()]); return $id; }
             return DB::table('mantenimiento_maquinas')->insertGetId($d+['company_id'=>$empresa,'created_at'=>now(),'updated_at'=>now()]);
@@ -83,7 +83,14 @@ class MantenimientoController extends Controller
         $tareas=DB::table('mantenimiento_tareas')->where('maquina_id',$id)->orderBy('id')->get();
         $registros=DB::table('mantenimiento_registros as r')->join('mantenimiento_tareas as t','t.id','=','r.tarea_id')->where('t.maquina_id',$id)->select('r.*','t.nombre as tarea_nombre')->orderByDesc('r.fecha')->orderByDesc('r.id')->get();
         foreach ($tareas as $t) { $ultima=$registros->where('tarea_id',$t->id)->whereNull('anulado_en')->max('fecha'); $t->prevision=Estado::calcular($ultima,$t->frecuencia_dias,$t->fecha_inicial); }
-        return view('mantenimiento.maquina',compact('m','editar','tareas','registros','etiquetas'));
+        $tiposMaquina=DB::table('mantenimiento_tipos_maquina')->where('company_id',$m->company_id)->where('activo',true)->orderBy('nombre')->get(['id','nombre']);
+        $tipoMaquina=$tiposMaquina->firstWhere('id',$m->tipo_maquina_id);
+        $documentos=DB::table('mantenimiento_maquina_documentos')->where('maquina_id',$id)->orderByRaw('anulado_en is null desc')->orderBy('titulo')->get();
+        $checklists=\App\Services\ChecklistMantenimiento::aplicables($m);
+        $controles=DB::table('mantenimiento_ejecuciones as x')->join('mantenimiento_checklists as c','c.id','=','x.checklist_id')->where('x.maquina_id',$id)->where('x.estado','!=','borrador')->select('x.*','c.nombre as checklist_nombre')->orderByDesc('x.fecha')->orderByDesc('x.id')->limit(15)->get();
+        $decisiones=DB::table('mantenimiento_decisiones')->where('maquina_id',$id)->orderByDesc('id')->limit(10)->get();
+        $esOperador=DB::table('mantenimiento_operadores')->where('company_id',$m->company_id)->where('user_id',$q->user()->id)->exists();
+        return view('mantenimiento.maquina',compact('m','editar','tareas','registros','etiquetas','tiposMaquina','tipoMaquina','documentos','checklists','controles','decisiones','esOperador'));
     }
     public function tareaGuardar(Request $q, int $id, ?int $tarea = null)
     {
@@ -123,7 +130,7 @@ class MantenimientoController extends Controller
         $q->validate(['mes'=>'nullable|date_format:Y-m']); $mes=CarbonImmutable::parse(($q->input('mes') ?: today()->format('Y-m')).'-01');
         $eventos=$this->tareas($q)->filter(fn ($t) => $t->prevision['fecha'] && substr($t->prevision['fecha'],0,7)===$mes->format('Y-m'))->groupBy(fn ($t) => $t->prevision['fecha']);
         $ordenes=DB::table('mantenimiento_ordenes')->where('company_id',$this->empresa($q))->whereIn('estado',['pendiente','en_proceso'])->whereBetween('fecha_compromiso',[$mes->toDateString(),$mes->endOfMonth()->toDateString()])->get()->groupBy('fecha_compromiso');
-        return view('mantenimiento.calendario',compact('mes','eventos','ordenes'));
+        return view('mantenimiento.calendario',compact('mes','eventos','ordenes')+['editarMant'=>$this->puedeEditar($q)]);
     }
     public function ordenes(Request $q)
     {
@@ -141,12 +148,12 @@ class MantenimientoController extends Controller
                 'finalizadas'=>(clone $base)->where('estado','finalizada')->where('fecha_fin','>=',$mes->toDateString())->where('fecha_fin','<',$fin->toDateString())->count()];
         }
         $ordenes=$base->when($q->filled('estado'),fn ($b) => $b->when($q->estado !== 'todas',fn ($b) => $b->where('estado',$q->estado)),fn ($b) => $b->where(fn ($b) => $b->whereIn('estado',['pendiente','en_proceso'])->orWhere('estado_liberacion','pendiente')))->when($q->filled('buscar'),fn ($b) => $b->where(function ($b) use ($q) { $b->where('titulo','like','%'.$q->buscar.'%')->orWhere('id',$q->buscar); }))->orderByDesc('id')->paginate(25)->withQueryString();
-        return view('mantenimiento.ordenes',compact('ordenes','conteos','prioridades','vencidas','evolucion','porLiberar'));
+        return view('mantenimiento.ordenes',compact('ordenes','conteos','prioridades','vencidas','evolucion','porLiberar')+['editarMant'=>$this->puedeEditar($q)]);
     }
     public function ordenForm(Request $q)
     {
         $maquinas=$this->maquinas($q)->where('estado','activa')->orderBy('numero')->get(); $usuarios=$this->responsables($q);
-        return view('mantenimiento.orden-form',compact('maquinas','usuarios'));
+        return view('mantenimiento.orden-form',compact('maquinas','usuarios')+['editarMant'=>$this->puedeEditar($q)]);
     }
     public function ordenCrear(Request $q)
     {

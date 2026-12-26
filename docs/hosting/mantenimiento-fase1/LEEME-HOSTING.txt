@@ -1,0 +1,74 @@
+PAQUETE: MANTENIMIENTO - FASE 1 (MODELO CONFIGURABLE, FICHA DE MÁQUINA Y CONTROL DIARIO DEL AUTOELEVADOR)
+
+QUÉ INCLUYE
+- Configuración sin programador (Mantenimiento › Configuración, solo sector Mantenimiento o administrador):
+  tipos de máquina, tipos de registro (si es ley, norma, quién lo completa, periodicidad, firma, adjunto)
+  y checklists con revisiones borrador → vigente → obsoleta, como en Calidad.
+  Cambiar "es ley" o la periodicidad de un tipo de registro deja una revisión nueva en borrador.
+- Ficha de máquina renovada: tipo, modelo, serie, año, horómetro, manuales y documentos (link o PDF),
+  controles vigentes y habilitación de uso.
+- Control de equipos (menú "Control de equipos"): pensado para el celular, con botones grandes
+  OK / No OK / No aplica, guardar borrador, ayuda "¿Qué es esto?" y firma electrónica simple
+  (usuario + casilla de declaración + fecha y hora). Los ítems legales se marcan uno por uno;
+  "Todo OK" aparece solo si hay ítems no legales y sin medición.
+- No OK: obliga a describir lo visto (foto opcional), crea una orden correctiva de prioridad alta,
+  avisa por correo a las copias de hallazgos y el operador puede frenar el equipo.
+  Solo el supervisor (Mantenimiento o administrador) decide "Se puede usar", "Va a reparación"
+  o "Rehabilitar"; queda registrado con nombre, fecha y hora.
+- Operadores (Mantenimiento › Operadores): cada uno con su usuario; el administrador marca quién está
+  habilitado para autoelevador y carga capacitación, revalidación anual, apto médico y credencial.
+  Con algo vencido, la app no deja completar el control diario. Avisa 30 días antes y marca "sin dato".
+
+LOCALHOST
+Aplicado y probado: 7 pruebas nuevas (117 comprobaciones). Suite completa: 122 pasan; fallan las
+mismas 21 heredadas de siempre (Auth/Profile/Example). Los dos SQL se probaron en una base temporal
+con la estructura de Producción: 01 crea todo y registra la migración; ejecutar 02 dos veces no duplica.
+
+ATENCIÓN - MOTOR DE TABLAS
+El hosting crea las tablas como MyISAM por defecto y MyISAM no admite claves foráneas. En Producción
+el primer intento dejó 4 tablas en MyISAM y se cortó (error #1005). Los scripts de estructura ahora
+indican ENGINE=InnoDB, y 01d corrige lo que quedó.
+
+ARCHIVOS DE ESTA CARPETA
+- 00-diagnostico.sql               SOLO CONSULTA. Qué tablas, columnas, índices y migración de la fase 1 existen.
+- 00b-diagnostico-claves.sql       SOLO CONSULTA. Motor de las tablas y claves foráneas.
+- 01d-corregir-motor-y-completar.sql  PARA PRODUCCIÓN. Pasa las tablas nuevas a InnoDB y crea lo que falte.
+                                   Sirve con cualquier estado parcial; se puede repetir sin error.
+- 01-estructura-mantenimiento.sql  Solo para una base nueva (sin nada de la fase 1). En Producción NO.
+- mantenimiento-fase1-completo.sql Solo para una base nueva: 01 + 02 + 03 juntos. En Producción NO.
+- 02-borradores-autoelevador.sql   Tipo "Autoelevador", 3 tipos de registro y checklist de 14 ítems EN BORRADOR.
+- 03-asignar-autoelevadores.sql    Tipo "Autoelevador" a 1300, 1301, 1302 y 1303.
+- 04-precarga-configuracion.sql    9 tipos de máquina, 6 tipos de registro y 8 checklists más, EN BORRADOR.
+- 05-asignar-tipos-maquina.sql     Tipo a 120 máquinas según la propuesta aprobada (requiere 04).
+  (02 a 05 se pueden repetir sin duplicar.)
+- archivos-codigo.zip              Código, con las rutas exactas del proyecto.
+- autoload-composer.zip            vendor/autoload.php y vendor/composer/ con las clases nuevas.
+                                   OBLIGATORIO: sin esto da "Target class [...] does not exist".
+
+NO SE TOCAN: los SQL de docs/hosting/mantenimiento-carga (ya importados; no volver a ejecutarlos),
+.env, ni datos existentes.
+
+PASOS EN PRODUCCIÓN (phpMyAdmin, base comofras_appprod_verif seleccionada, uno por uno)
+1. Copia de seguridad de la base y de routes/mantenimiento.php, app/Http/Controllers/MantenimientoController.php,
+   resources/views/layouts/menu.blade.php y la carpeta resources/views/mantenimiento/.
+2. 01d-corregir-motor-y-completar.sql  -> al final lista las tablas: todas deben decir InnoDB.
+3. 02-borradores-autoelevador.sql
+4. 03-asignar-autoelevadores.sql       -> muestra los 4 autoelevadores con su tipo.
+5. 04-precarga-configuracion.sql
+6. 05-asignar-tipos-maquina.sql        -> muestra cuántas máquinas quedaron por tipo.
+7. 00-diagnostico.sql                  -> 10 tablas, 13 columnas, 4 índices/claves, 1 migración.
+8. Extraer archivos-codigo.zip y después autoload-composer.zip en la raíz del proyecto, sobrescribiendo.
+9. Si existe storage/framework/views/, vaciar su contenido.
+Si algún paso da error: no reintentar; copiar el renglón "#número - mensaje" de "MySQL ha dicho" y avisar.
+
+DESPUÉS DE SUBIR (EN LA APP)
+1. Mantenimiento › Configuración › checklist "Control diario de autoelevador": revisar los 14 ítems
+   y su ayuda; la norma figura "a confirmar por Higiene y Seguridad". Publicar con un motivo.
+2. Los autoelevadores 1300 a 1303 ya quedan con su tipo (SQL 03). Verificarlo en su ficha.
+3. Mantenimiento › Operadores: habilitar a cada operador y cargar sus fechas.
+4. Probar desde el celular: Control de equipos › Completar control.
+
+VERIFICACIÓN RÁPIDA
+- El menú muestra "Control de equipos".
+- /mantenimiento/configuracion abre y lista el checklist con "Borrador rev. 1".
+- Un control con un No OK crea una OT de prioridad alta y aparece en "Esperan decisión del supervisor".

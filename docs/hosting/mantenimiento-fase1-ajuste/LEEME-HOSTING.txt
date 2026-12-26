@@ -1,0 +1,13 @@
+﻿PAQUETE: MANTENIMIENTO FASE 1 - AJUSTE DE BOTONES
+
+QUÉ CORRIGE
+En Calendario, Hallazgos y órdenes, Registrar hallazgo y Nueva máquina no aparecían los botones
+"Operadores" y "Configuración" para el sector Mantenimiento y los administradores. Ahora aparecen
+en todas las pantallas del módulo. No cambia permisos: las pantallas ya controlaban el acceso.
+
+NO HAY SQL. No hay clases nuevas (no hace falta autoload).
+
+PASOS
+1. Copia de seguridad de app/Http/Controllers/MantenimientoController.php.
+2. Subir archivos-codigo.zip a la raíz del proyecto y extraer sobrescribiendo.
+3. Verificar: en /mantenimiento/calendario aparecen los botones Operadores y Configuración.
