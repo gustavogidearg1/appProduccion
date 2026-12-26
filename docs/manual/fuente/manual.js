@@ -1,0 +1,624 @@
+const fs = require('fs');
+const path = require('path');
+const {
+  Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, ImageRun,
+  Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType, LevelFormat,
+  TableOfContents, PageBreak, Footer, Header, PageNumber, TabStopType,
+} = require('docx');
+
+const OUT = process.argv[2] || path.join(__dirname, 'Manual-tecnico-appProduccion.docx');
+const IMG = path.join(__dirname, 'img');
+const VERDE = '1F6F5C', AZUL = '17384A', OCRE = 'B7791F', GRIS = '5B6470';
+const CONTENIDO = 9026; // A4 con márgenes de 1" (11906 - 2*1440)
+
+// ---------- helpers ----------
+// Texto con **negrita** y `código` en línea.
+function runs(texto, base = {}) {
+  const partes = texto.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g).filter(Boolean);
+  return partes.map(p => {
+    if (p.startsWith('**')) return new TextRun({ ...base, text: p.slice(2, -2), bold: true });
+    if (p.startsWith('*') && p.length > 2) return new TextRun({ ...base, text: p.slice(1, -1), italics: true });
+    if (p.startsWith('`')) return new TextRun({ ...base, text: p.slice(1, -1), font: 'Consolas', size: 19, color: AZUL });
+    return new TextRun({ ...base, text: p });
+  });
+}
+const P = (t, o = {}) => new Paragraph({ children: runs(t), spacing: { after: 120, line: 288 }, ...o });
+const H1 = (t, salto = false) => new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(t)], pageBreakBefore: salto });
+const H2 = t => new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(t)] });
+const H3 = t => new Paragraph({ heading: HeadingLevel.HEADING_3, children: [new TextRun(t)] });
+const B = (t, nivel = 0) => new Paragraph({ children: runs(t), numbering: { reference: 'vinetas', level: nivel }, spacing: { after: 60, line: 276 } });
+const N = (t, ref = 'pasos') => new Paragraph({ children: runs(t), numbering: { reference: ref, level: 0 }, spacing: { after: 60, line: 276 } });
+
+// Bloque de código: un párrafo por línea, fondo gris claro y borde izquierdo.
+function CODE(texto, titulo) {
+  const out = [];
+  if (titulo) out.push(new Paragraph({ children: [new TextRun({ text: titulo, size: 17, color: GRIS, italics: true })], spacing: { before: 120, after: 40 }, keepNext: true }));
+  const lineas = texto.replace(/\s+$/, '').split('\n');
+  lineas.forEach((l, i) => out.push(new Paragraph({
+    children: [new TextRun({ text: l.length ? l : ' ', font: 'Consolas', size: 16, color: '1E293B' })],
+    shading: { type: ShadingType.CLEAR, fill: 'F3F5F7', color: 'auto' },
+    border: { left: { style: BorderStyle.SINGLE, size: 18, color: VERDE, space: 6 } },
+    spacing: { before: i === 0 ? 40 : 0, after: i === lineas.length - 1 ? 160 : 0, line: 240 },
+    indent: { left: 120 },
+    keepLines: true, keepNext: i < lineas.length - 1 && lineas.length < 30,
+  })));
+  return out;
+}
+
+// Recuadro de nota ("Para qué sirve", "Ojo", etc.)
+function NOTA(titulo, texto, color = OCRE, fondo = 'FDF6E3') {
+  const ps = Array.isArray(texto) ? texto : [texto];
+  return [
+    new Paragraph({
+      children: [new TextRun({ text: titulo, bold: true, color })],
+      shading: { type: ShadingType.CLEAR, fill: fondo, color: 'auto' },
+      border: { left: { style: BorderStyle.SINGLE, size: 24, color, space: 8 } },
+      indent: { left: 160 }, spacing: { before: 160, after: 0 }, keepNext: true,
+    }),
+    ...ps.map((t, i) => new Paragraph({
+      children: runs(t),
+      shading: { type: ShadingType.CLEAR, fill: fondo, color: 'auto' },
+      border: { left: { style: BorderStyle.SINGLE, size: 24, color, space: 8 } },
+      indent: { left: 160 }, spacing: { after: i === ps.length - 1 ? 200 : 40, line: 276 },
+      keepNext: i < ps.length - 1,
+    })),
+  ];
+}
+const PARAQUE = t => NOTA('Para qué sirve (visión del usuario)', t, VERDE, 'EAF4F1');
+const OJO = t => NOTA('Ojo', t, OCRE, 'FDF6E3');
+
+function IMAGEN(nombre, anchoPx, altoPx, epigrafe) {
+  const ancho = 600, alto = Math.round(ancho * altoPx / anchoPx);
+  return [
+    new Paragraph({
+      alignment: AlignmentType.CENTER, spacing: { before: 120, after: 40 }, keepNext: true,
+      children: [new ImageRun({ type: 'png', data: fs.readFileSync(path.join(IMG, nombre + '.png')), transformation: { width: ancho, height: alto }, altText: { title: epigrafe, description: epigrafe, name: nombre } })],
+    }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: epigrafe, size: 17, italics: true, color: GRIS })] }),
+  ];
+}
+
+const borde = { style: BorderStyle.SINGLE, size: 4, color: 'C9D1D9' };
+const bordes = { top: borde, bottom: borde, left: borde, right: borde };
+function TABLA(encabezados, filas, anchos) {
+  const total = anchos.reduce((a, b) => a + b, 0);
+  const celda = (t, i, head) => new TableCell({
+    width: { size: anchos[i], type: WidthType.DXA }, borders: bordes,
+    shading: head ? { type: ShadingType.CLEAR, fill: 'E6EEF2', color: 'auto' } : undefined,
+    margins: { top: 60, bottom: 60, left: 100, right: 100 },
+    children: [new Paragraph({ children: head ? [new TextRun({ text: t, bold: true, size: 19, color: AZUL })] : runs(t, { size: 19 }), spacing: { line: 252 } })],
+  });
+  return [new Table({
+    width: { size: total, type: WidthType.DXA }, columnWidths: anchos,
+    rows: [
+      new TableRow({ tableHeader: true, children: encabezados.map((t, i) => celda(t, i, true)) }),
+      ...filas.map(f => new TableRow({ cantSplit: true, children: f.map((t, i) => celda(t, i, false)) })),
+    ],
+  }), new Paragraph({ children: [], spacing: { after: 120 } })];
+}
+const ESP = () => new Paragraph({ children: [], spacing: { after: 80 } });
+
+// ---------- contenido ----------
+const c = [];
+
+// Portada
+c.push(
+  new Paragraph({ spacing: { before: 2400, after: 200 }, children: [new TextRun({ text: 'appProduccion', font: 'Arial', size: 64, bold: true, color: VERDE })] }),
+  new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: 'Manual técnico del proyecto', size: 40, color: AZUL })] }),
+  new Paragraph({ spacing: { after: 600 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: VERDE, space: 8 } }, children: [new TextRun({ text: 'Cómo está armada la aplicación de producción de Comofra, por qué se hizo cada parte y dónde está el código importante.', size: 24, color: GRIS })] }),
+  P('**Para quién es:** para Gustavo (responsable del sistema) y para cualquier desarrollador que se sume al proyecto.'),
+  P('**Cómo leerlo:** cada capítulo empieza por el **para qué** (lo que ve el usuario en planta, ventas o calidad) y después muestra el **cómo** (archivos, tablas y fragmentos de código). No hace falta leerlo de corrido: los capítulos 1 a 4 dan el mapa general y el 5 se puede consultar módulo por módulo.'),
+  P('**Versión:** diciembre 2026 · último commit documentado: `1eea7e4` (entrega estimada por cronograma e informe del plan).'),
+  P('**Producción:** https://produccion.comofrasrl.com.ar · **Repositorio:** GitHub, rama `main`.'),
+);
+
+// Índice
+c.push(
+  new Paragraph({ pageBreakBefore: true, children: [new TextRun({ text: 'Índice', bold: true, size: 32, color: AZUL })], spacing: { after: 200 } }),
+  new TableOfContents('Índice', { hyperlink: true, headingStyleRange: '1-2' }),
+  P('Si el índice aparece vacío, en Word hacé clic derecho sobre él → **Actualizar campos** → **Actualizar toda la tabla**.', { spacing: { before: 200 } }),
+);
+
+// ===== 1. Visión general =====
+c.push(
+  H1('1. Visión general', true),
+  H2('1.1 Qué es appProduccion'),
+  P('appProduccion es la aplicación web con la que Comofra sigue la fabricación de sus equipos (acoplados, tolvas, fertilizadoras, etc.) desde que se planifica un lote hasta que la unidad se entrega al cliente. Reemplaza planillas sueltas por una sola base de datos donde planta, calidad, ventas y mantenimiento ven la misma información.'),
+  P('Las preguntas que responde todos los días son:'),
+  B('**¿En qué etapa está cada plan y cada chasis?** (corte, plegado, montaje, pintura, calidad…)'),
+  B('**¿Cuándo va a estar lista cada unidad?** (entrega estimada en días hábiles, con feriados y demoras)'),
+  B('**¿Pasó los controles de calidad?** (planilla de autocontrol por familia de producto, con revisiones)'),
+  B('**¿Qué unidades puede ofrecer ventas y cuándo?** (disponibilidad y asignación a clientes)'),
+  B('**¿Qué máquinas necesitan mantenimiento?**'),
+  H2('1.2 Quién la usa'),
+  TABLA(['Usuario', 'Qué hace en la app', 'Pantallas principales'], [
+    ['Planificación / producción', 'Crea planes, genera las unidades, fija fechas planificadas, carga avances', 'Planes, Avance del plan, Avance por etapa, Tablero'],
+    ['Operarios / supervisores', 'Cargan avances desde el celular, escanean el QR del chasis', 'Producción móvil, Avance individual'],
+    ['Calidad', 'Completa el autocontrol, registra hallazgos, mantiene las planillas', 'Calidad por chasis, Planillas y revisiones, Hallazgos'],
+    ['Ventas', 'Ve disponibilidad y fechas de entrega, asigna unidades a clientes', 'Ventas / Disponibilidad'],
+    ['Mantenimiento', 'Gestiona máquinas, tareas, registros y órdenes', 'Mantenimiento'],
+  ], [2300, 3700, 3026]),
+  H2('1.3 Mapa de módulos'),
+  ...IMAGEN('modulos', 1200, 330, 'Figura 1. Módulos de la aplicación. Verde: producción; ocre: cálculo de fechas y calidad; azul: datos compartidos.'),
+  P('Los módulos no son independientes: todos giran alrededor de la **unidad de producción** (el chasis). Un plan genera unidades; los avances mueven la unidad por las etapas; calidad controla la unidad; ventas la asigna; y el estimador calcula su fecha de entrega a partir de todo lo anterior.'),
+);
+
+// ===== 2. Cómo está armado =====
+c.push(
+  H1('2. Cómo está armado el proyecto'),
+  H2('2.1 Tecnologías'),
+  TABLA(['Pieza', 'Qué es', 'Para qué se usa acá'], [
+    ['Laravel 12', 'Framework PHP (MVC)', 'Rutas, controladores, modelos, validaciones, migraciones, pruebas'],
+    ['PHP 8.3', 'Lenguaje del servidor', 'Mismo número de versión en local (XAMPP) y en el hosting'],
+    ['MySQL / MariaDB', 'Base de datos', 'Tres bases: producción, cotizador y club_comofra'],
+    ['Blade', 'Plantillas HTML de Laravel', 'Todas las pantallas (`resources/views`)'],
+    ['Bootstrap 5 + Bootstrap Icons', 'Estilos y componentes', 'Diseño responsive, usable desde el celular'],
+    ['Spatie Permission', 'Paquete de roles y permisos', 'Qué puede ver/hacer cada usuario'],
+    ['PHPUnit', 'Pruebas automáticas', '`php artisan test` (ver capítulo 6)'],
+  ], [2300, 2600, 4126]),
+  H2('2.2 Carpetas importantes'),
+  P('Laravel tiene una estructura fija. Estas son las carpetas que más se tocan en este proyecto:'),
+  ...CODE(
+`appProduccion/
+├─ app/
+│  ├─ Http/Controllers/   ← reciben el pedido, validan y arman la respuesta (26 controladores)
+│  ├─ Models/             ← una clase por tabla (29 modelos: PlanProduccion, UnidadProduccion…)
+│  ├─ Services/           ← reglas del negocio reutilizables (12 servicios: EstimadorEntrega…)
+│  └─ Console/Commands/   ← comandos artisan (ImportarPiezas, SincronizarImagenesPiezas)
+├─ database/migrations/   ← historial de cambios de estructura de tablas (43 migraciones)
+├─ resources/views/       ← pantallas Blade, una carpeta por módulo (produccion, calidad, ventas…)
+├─ routes/
+│  ├─ web.php             ← casi todas las URLs de la app
+│  ├─ mantenimiento.php   ← URLs del módulo de mantenimiento
+│  ├─ piezas.php          ← URLs de Identificar pieza
+│  └─ auth.php            ← login / logout
+├─ tests/Feature/         ← pruebas automáticas por funcionalidad
+├─ docs/                  ← especificaciones y paquetes para el hosting (docs/hosting/…)
+└─ public/                ← lo único visible desde internet (index.php, logos, imágenes)`, 'Estructura resumida del repositorio'),
+  OJO('La lógica importante **no** está en las vistas ni amontonada en los controladores: está en `app/Services`. Si buscás "cómo se calcula X", empezá por ahí.'),
+  H2('2.3 Cómo viaja un pedido'),
+  ...IMAGEN('arquitectura', 1200, 250, 'Figura 2. Recorrido de un pedido: ruta → controlador → servicio → modelos → vista.'),
+  P('Ejemplo real: cuando alguien abre el **Informe del plan**, el navegador pide `/planes/1010/informe`. La ruta en `routes/web.php` dice qué método atiende esa URL:'),
+  ...CODE(
+`Route::get('/planes/{plan}/informe', [PlanProduccionController::class, 'informe'])
+    ->name('planes.informe');
+
+Route::put('/planes/{plan}/fechas', [PlanProduccionController::class, 'actualizarFechas'])
+    ->name('planes.fechas');`, 'routes/web.php'),
+  P('Laravel busca el plan 1010 en la base (eso es `{plan}`: "route model binding"), llama a `PlanProduccionController::informe()`, que usa el servicio `EstimadorEntrega` para las fechas y devuelve la vista `produccion/planes/informe.blade.php` con los datos. El `->name(...)` permite que las vistas generen la URL con `route(\'planes.informe\', $plan)` sin escribirla a mano.'),
+  H2('2.4 Las tres bases de datos'),
+  P('La app trabaja con una base propia y lee otras dos que ya existían en Comofra. Así no se duplican productos ni usuarios.'),
+  TABLA(['Conexión (config/database.php)', 'Base', 'Qué contiene'], [
+    ['`mysql` (por defecto)', 'base de producción', 'Planes, unidades, avances, calidad, ventas, plazos, calendario, mantenimiento, piezas'],
+    ['`cotizador`', 'comofras_bd_cotizacion', 'Productos y familias (lo mantiene el Cotizador)'],
+    ['`club_comofra`', 'club_comofra', 'Usuarios y sectores. Un usuario entra si está `activo` y tiene `company_id`'],
+  ], [2700, 2300, 4026]),
+  P('En los modelos se indica qué conexión usa cada uno. Por ejemplo, el usuario:'),
+  ...CODE(
+`class User extends Authenticatable
+{
+    protected $connection = 'club_comofra';   // la tabla users vive en otra base
+    ...
+}`, 'app/Models/User.php'),
+  OJO('Por eso una consulta SQL que une unidades con productos tiene que nombrar la base completa: `comofras_bd_cotizacion.productos`. Si se olvida, phpMyAdmin dice que la tabla no existe.'),
+  H2('2.5 Datos principales'),
+  ...IMAGEN('datos', 1200, 330, 'Figura 3. Tablas centrales y cómo se relacionan.'),
+  P('La cadena principal es **Plan → Producto del plan → Unidad**. Un plan (por ejemplo #1010) puede tener varios productos, y cada producto tiene N unidades; cada unidad es un chasis físico con número propio. Los avances se guardan en la misma tabla `avances_produccion`: si `unidad_produccion_id` está vacío, el avance es del plan entero; si tiene valor, es de ese chasis.'),
+);
+
+// ===== 3. Entorno local y hosting =====
+c.push(
+  H1('3. Entorno local y hosting'),
+  H2('3.1 Trabajar en la PC (local)'),
+  P('El proyecto vive en `C:\\xampp83\\htdocs\\appProduccion`. Se usa el PHP 8.3 de XAMPP porque es la misma versión que el hosting.'),
+  ...CODE(
+`# Levantar el servidor de desarrollo (http://127.0.0.1:8000)
+C:\\xampp83\\php\\php.exe artisan serve
+
+# Correr las pruebas automáticas
+C:\\xampp83\\php\\php.exe artisan test
+
+# Aplicar migraciones nuevas a la base local
+C:\\xampp83\\php\\php.exe artisan migrate`, 'Comandos de todos los días (PowerShell)'),
+  OJO([
+    'En la PC hay dos PHP: el de XAMPP (8.3) y el de Herd (8.4, es el que responde al escribir solo `php`). Para no confundirse, usar la ruta completa de XAMPP.',
+    'Si `php artisan serve` falla con "Failed to listen … (reason: ?)", la causa era `variables_order="EGPCS"` en el php.ini de Herd: con esa opción Windows pierde la variable `SystemRoot` y no puede abrir el puerto. Se cambió a `"GPCS"` (hay copia en `php.ini.bak`).',
+  ]),
+  P('La base local `comofras_appprod_verif` está vacía (sin unidades). Para reproducir un problema de producción se piden consultas SQL al usuario o capturas; las pruebas automáticas crean sus propios datos en memoria.'),
+  H2('3.2 Subir cambios al hosting (cPanel)'),
+  P('El hosting es cPanel **sin terminal**: no se puede correr `composer`, `artisan migrate` ni `git pull` allá. Por eso cada cambio se entrega como un **paquete** en `docs/hosting/<nombre>/`:'),
+  TABLA(['Archivo', 'Qué es'], [
+    ['`LEEME-HOSTING.txt`', 'Paso a paso en castellano: qué subir, dónde extraer y cómo probar'],
+    ['`archivos-codigo.zip`', 'Solo los archivos modificados, con su ruta relativa al proyecto'],
+    ['`01-....sql` (opcional)', 'Cambios de tablas para correr en phpMyAdmin, numerados en orden'],
+    ['`autoload-composer.zip` (opcional)', 'Solo si hay clases PHP nuevas (ver 3.3)'],
+    ['`.gitignore` con `*.zip`', 'Los ZIP no se suben a GitHub (se regeneran desde el código)'],
+  ], [3200, 5826]),
+  P('Los ZIP se arman con .NET y no con `Compress-Archive`, porque este último guarda las rutas con barra invertida (`app\\Http\\...`) y el administrador de archivos de cPanel crea archivos con ese nombre literal en vez de carpetas:'),
+  ...CODE(
+`Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::Open("$paquete\\archivos-codigo.zip", 'Create')
+foreach ($rel in $archivos) {                       # rutas relativas al proyecto
+    $entrada = $rel.Replace('\\', '/')   # cPanel necesita barras normales
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+        $zip, "$proyecto\\$rel", $entrada) | Out-Null
+}
+$zip.Dispose()`, 'Armado del ZIP (PowerShell)'),
+  H2('3.3 Regla del autoload (clases nuevas)'),
+  P('Composer guarda un mapa "nombre de clase → archivo" en `vendor/composer`. En local se regenera solo, pero en el hosting no. Si un paquete agrega una clase nueva (por ejemplo `AvancePorEtapaController`) y no se actualiza ese mapa, la página da **error 500: Class not found**.'),
+  ...CODE(
+`# En local, con PHP 8.3:
+C:\\xampp83\\php\\php.exe C:\\ProgramData\\ComposerSetup\\bin\\composer.phar dump-autoload -o
+
+# Luego se empaquetan vendor/autoload.php y vendor/composer/* en autoload-composer.zip`, 'Regenerar el autoload'),
+  P('Solo hace falta cuando hay **clases nuevas**. Modificar una clase existente, una vista o una ruta no lo requiere.'),
+  OJO('Nunca se suben ni se tocan los archivos `.env` (local ni del hosting): tienen contraseñas. Los valores nuevos se documentan en `.env.example`. En el hosting conviene tener `APP_DEBUG=false`.'),
+);
+
+// ===== 4. Conceptos del negocio =====
+c.push(
+  H1('4. Conceptos del negocio en el código'),
+  H2('4.1 Plan, producto del plan y unidad'),
+  TABLA(['Concepto en planta', 'Modelo / tabla', 'Detalle'], [
+    ['Plan de producción (#1010)', '`PlanProduccion` / `planes_produccion`', 'Número, estado, fecha planificada de inicio y de finalización'],
+    ['Producto dentro del plan', '`PlanProducto` / `plan_productos`', 'Qué producto y cuántas unidades. El servicio `GenerarUnidadesPlan` crea las unidades'],
+    ['Unidad / chasis', '`UnidadProduccion` / `unidades_produccion`', 'Número de chasis, cliente, estado (en curso, entregada, cancelada), revisión de calidad'],
+    ['Avance', '`AvanceProduccion` / `avances_produccion`', 'Etapa, estado (pendiente, en_proceso, completada), fechas planificadas y reales'],
+    ['Etapa', '`EtapaProduccion` / `etapas_produccion`', 'Código, nombre, orden y alcance (plan o unidad)'],
+  ], [2400, 3100, 3526]),
+  H2('4.2 Etapas del plan y etapas del chasis'),
+  ...IMAGEN('etapas', 1200, 215, 'Figura 4. Las primeras etapas se avanzan por plan; desde Armado se avanzan chasis por chasis.'),
+  P('Las etapas tienen un **alcance**. Las de alcance *plan* (Planificado, Lanzado, Corte, Plegado, Mecanizado, Agropartes, Línea de montaje, Prepintura) se cargan una vez para todo el lote, porque en esos sectores se trabaja el lote completo. Desde **Armado** cada chasis avanza por su cuenta (Escoriado, Lavado, Sellado, Fondo, Pintura, Montaje final, Terminado, OK Calidad, Entregado).'),
+  P('El orden y las dependencias de las etapas de plan están en un solo lugar:'),
+  ...CODE(
+`class SectoresProduccion {
+    public const CODIGOS = ['CORTE','PLEGADO','MEZANIZADO',
+                            'AGROPARTES','LINEA_MONTAJE','PREPINTURA'];
+
+    // Qué etapas tienen que estar terminadas antes de cada una
+    private const PREVIAS = [
+        'PLANIFICADO' => [],            'LANZADO'       => ['PLANIFICADO'],
+        'CORTE'       => [],            'PLEGADO'       => ['CORTE'],
+        'MEZANIZADO'  => [],            'AGROPARTES'    => ['PLEGADO'],
+        'LINEA_MONTAJE' => ['MEZANIZADO','AGROPARTES'],
+        'PREPINTURA'    => ['LINEA_MONTAJE'],
+    ];
+    ...
+}`, 'app/Services/SectoresProduccion.php'),
+  P('Un detalle: **Armado** puede heredarse de Línea de montaje. Si el plan terminó Línea de montaje y el chasis todavía no tiene avances propios, se considera que está en Armado. Esa lógica está en `AvancesUnidad::efectivos()`, que devuelve los avances "efectivos" de una unidad mezclando los del plan y los propios.'),
+  H2('4.3 Plazos, calendario y demoras'),
+  P('Para estimar entregas hay tres tablas de configuración, todas editables desde el menú ABM:'),
+  B('**`producto_plazos_entrega`**: para cada producto y etapa, cuántos **días hábiles faltan para entregar** cuando la unidad está en esa etapa (`dias_habiles`), si se calcula siempre desde hoy (`desde_hoy`) y cuántas unidades equivalentes (UE) aporta.'),
+  B('**`calendario_no_laboral`**: feriados, vacaciones y cierres. Se descuentan igual que sábados y domingos.'),
+  B('**`demoras_produccion`**: demoras abiertas del plan o de un chasis, en días hábiles; se suman a la fecha estimada hasta que se marcan resueltas.'),
+  P('**UE (unidades equivalentes):** sirve para medir la carga de cada etapa en el mes. Un producto grande puede valer 1,5 UE y uno chico 0,5. El tablero suma las UE de cada etapa y, al desplegarlo, muestra qué plan o chasis aporta cada parte.'),
+);
+
+// ===== 5. Módulos =====
+c.push(
+  H1('5. Módulos, uno por uno'),
+  P('Cada módulo se describe con el mismo esquema: para qué sirve, qué archivos lo componen y el código clave con su explicación.'),
+
+  H2('5.1 Entrega estimada (EstimadorEntrega)'),
+  ...PARAQUE('Ventas y producción necesitan saber **cuándo va a estar lista cada unidad**. La fecha aparece en Ventas, en el tablero ("entregas en riesgo") y en el informe del plan, con una explicación línea por línea de cómo se calculó, para que cualquiera pueda verificarla.'),
+  P('**Archivo:** `app/Services/EstimadorEntrega.php`. **Pruebas:** `tests/Feature/EstimadorCronogramaTest.php`.'),
+  H3('Días hábiles'),
+  P('Todo se cuenta en días hábiles. Un día es hábil si no es sábado ni domingo y no cae en un período del calendario no laboral:'),
+  ...CODE(
+`public function habil(CarbonImmutable $fecha): bool {
+    return !$fecha->isWeekend()
+        && !$this->cierres->contains(fn($r) => $r->desde <= $fecha->toDateString()
+                                             && $r->hasta >= $fecha->toDateString());
+}
+
+public function sumarHabiles($fecha, int $dias): CarbonImmutable {
+    $f = CarbonImmutable::parse($fecha, self::ZONA)->startOfDay();
+    for ($i = 0; $dias > 0 || !$this->habil($f); $i++) {
+        $f = $f->addDay();
+        if ($this->habil($f) && $dias > 0) $dias--;
+    }
+    return $f;   // el día de referencia NO cuenta como primer día
+}`, 'EstimadorEntrega.php — cálculo de días hábiles'),
+  H3('Las tres formas de calcular'),
+  TABLA(['Situación de la unidad', 'Cómo se calcula', 'Ejemplo de explicación'], [
+    ['OK Calidad completada', 'Entrega inmediata (hoy), salvo demoras abiertas', '"OK Calidad completada: entrega inmediata."'],
+    ['Todavía en etapas del plan (sin avances propios)', '**Cronograma del plan**: fin planificado de la última etapa con fecha + días hábiles de esa etapa + atraso real', '"Cronograma del plan: Prepintura planificada hasta 22/03/2027."'],
+    ['Ya avanza por chasis, o la etapa tiene "Calcular siempre desde hoy"', 'Fecha real de la etapa actual (o hoy) + días hábiles de la tabla de plazos', '"Modo desde hoy: 26/12/2026 + 8 días hábiles."'],
+  ], [2500, 3600, 2926]),
+  P('En los tres casos la **finalización planificada del plan** actúa como piso: la estimación nunca es anterior a esa fecha. Y si la fecha calculada ya pasó, se recalcula desde hoy sin tocar lo planificado.'),
+  H3('El cronograma del plan'),
+  P('Antes, mientras el lote estaba en etapas de plan, se tomaba la etapa del último avance cargado (muchas veces *Planificado*) y se le sumaban sus días. Eso daba fechas demasiado lejanas. Ahora se usa el cronograma planificado del plan:'),
+  ...CODE(
+`private function cronograma($plan, $productoId, CarbonImmutable $hoy): ?array {
+    $orden   = array_merge(['PLANIFICADO','LANZADO'], SectoresProduccion::CODIGOS);
+    $avances = $plan->avances->filter(fn($a) => !$a->unidad_produccion_id
+                                   && $a->etapa?->alcance === 'plan');
+
+    // 1) Última etapa del plan que tiene fecha planificada (normalmente Prepintura)
+    $ultima = $avances->filter(fn($a) => $a->fecha_fin_planificada
+                                       || $a->fecha_inicio_planificada)
+        ->sortByDesc(fn($a) => array_search($a->etapa->codigo, $orden, true))
+        ->first();
+    // sus días hábiles en la tabla de plazos
+    $regla  = $this->plazos->get($productoId.':'.$ultima->etapa_id);
+
+    // 2) Mayor atraso real: etapas terminadas tarde, o en proceso con el fin vencido.
+    //    Las pendientes NO cuentan (Planificado a veces no se marca nunca).
+    foreach ($avances as $a) {
+        $real = $terminada ? $a->fecha_fin
+              : ($a->estado === 'en_proceso' && $planificada < $hoy ? $hoy : null);
+        if ($real) $atraso = max($atraso,
+                                  $this->habilesEntre($planificada, $real));
+    }
+    return ['etapa' => $ultima->etapa, 'fin' => $ultima->fecha_fin_planificada,
+            'dias' => (int) $regla->dias_habiles, 'atraso' => $atraso];
+}
+
+// En calcular():  fecha = fin planificado + días de esa etapa + atraso`, 'EstimadorEntrega.php — cronograma() (resumido)'),
+  ...IMAGEN('cronograma', 1200, 300, 'Figura 5. Ejemplo del plan #1010: antes y después del cambio.'),
+  H3('Ejemplo numérico: plan #1010'),
+  TABLA(['Dato', 'Valor'], [
+    ['Prepintura planificada hasta', 'lunes 22/03/2027'],
+    ['Plazo configurado para Prepintura', '5 días hábiles'],
+    ['Atraso real', '0 (ninguna etapa terminó tarde)'],
+    ['Resultado', '22/03 + 5 hábiles = **lunes 29/03/2027**'],
+    ['Cálculo anterior (para comparar)', '15/02 (Planificado) + 35 días = 05/04/2027'],
+  ], [4200, 4826]),
+  OJO('Los feriados de marzo de 2027 (24, 25 y 26/03) todavía no están cargados en el calendario no laboral. Cuando se carguen, la fecha se correrá sola.'),
+
+  H2('5.2 Avances de producción'),
+  ...PARAQUE('Cargar los avances tiene que ser **rápido**: si cuesta, la gente deja de cargar y los datos dejan de servir. Por eso hay tres formas de cargar, según la situación.'),
+  TABLA(['Pantalla', 'Cuándo se usa', 'Archivos'], [
+    ['Avance del plan', 'Etapas de plan (Corte… Prepintura) para todo el lote', '`AvanceProduccionController`, vistas en `produccion/planes/avances`'],
+    ['Avance individual / Producción móvil', 'Un chasis, varias etapas. Desde el celular, entrando por el QR', '`FechasRealesUnidad`, `fechas-reales.blade.php`, `UnidadQrController`'],
+    ['Avance por etapa', 'Una etapa, muchos chasis a la vez (ej.: "hoy se lavaron 6")', '`AvancePorEtapaController`, `produccion/avance-etapa/index.blade.php`'],
+  ], [2400, 3300, 3326]),
+  H3('El corazón: FechasRealesUnidad::guardar'),
+  P('Todas las cargas por chasis terminan en el mismo servicio, para que las reglas se apliquen siempre igual: no se puede terminar una etapa si la anterior no terminó, el fin no puede ser anterior al inicio, no se puede marcar OK Calidad con controles pendientes, y no se pueden poner fechas futuras. Además usa una **versión** (un hash de las fechas actuales): si dos personas editan el mismo chasis a la vez, la segunda recibe un aviso en vez de pisar los datos de la primera.'),
+  H3('Fecha de todas las etapas'),
+  P('En el avance individual, el recuadro "Fecha de todas las etapas" (Inicio, Fin, Hasta qué etapa, botón *Mismo día*) completa de una vez los campos vacíos de las etapas no terminadas, salvo OK Calidad. Es JavaScript en la vista; no cambia nada en el servidor hasta que se guarda. Cada fila tiene un botón *Deshacer*.'),
+  H3('Avance por etapa'),
+  P('La pantalla lista los chasis en dos grupos: **listos** (la etapa anterior está completa) y **bloqueados** (muestra qué etapa falta). Se eligen los chasis, la fecha y se guarda. Lo importante es que guarda todo o nada:'),
+  ...CODE(
+`$resultado = DB::transaction(function () use ($unidades, $etapa, $etapas, $datos) {
+    foreach ($unidades as $unidad) {
+        // si el chasis ya tenía inicio cargado, se respeta
+        $inicio = $inicioPrevio ?: ($datos['fecha_inicio'] ?? null);
+        $fin    = $datos['fecha_fin'] ?? null;
+        try {
+            // mismas reglas que el avance individual
+            FechasRealesUnidad::guardar($unidad, [
+                'version_fechas' => FechasRealesUnidad::pantalla($unidad)['versionFechas'],
+                'motivo_fechas'  => 'Carga por etapa en grupo',
+                'fechas'         => [$etapa->id => ['fecha_inicio' => $inicio,
+                                                    'fecha_fin'    => $fin]],
+            ]);
+        } catch (ValidationException $e) {
+            // Se aclara qué chasis falló; la transacción revierte todos los anteriores
+            throw ValidationException::withMessages(
+                ['unidades' => $nombre.': '.$primerError]);
+        }
+    }
+});`, 'AvancePorEtapaController::guardar (resumido)'),
+  P('**Por qué una transacción:** si de 6 chasis el cuarto tiene un error, no queda la mitad cargada. El usuario corrige y vuelve a guardar los 6.'),
+
+  H2('5.3 Calidad documental'),
+  ...PARAQUE('Cada familia de producto (Fertilizante, Tolva, etc.) tiene una **planilla de autocontrol** con códigos tipo R.07.00.76. La planilla cambia con el tiempo (revisiones), pero un chasis ya controlado tiene que conservar la versión con la que se controló: es un registro de calidad.'),
+  TABLA(['Tabla', 'Qué guarda'], [
+    ['`calidad_documentos`', 'La planilla de cada familia (código y nombre)'],
+    ['`calidad_revisiones`', 'Versiones de la planilla: borrador → vigente → obsoleta. Solo una vigente por familia'],
+    ['`unidad_controles_calidad`', 'Un renglón por control y chasis: resultado, valor, observaciones, evidencia, fecha. Copia la definición del control en `definicion` (JSON)'],
+    ['`calidad_respuestas_historial`', 'Quién cambió qué y por qué (auditoría)'],
+  ], [3200, 5826]),
+  P('Cuando un chasis empieza el control, se **fija** la revisión vigente (`calidad_revision_id` y `calidad_fijada_at`). Desde ese momento, aunque la planilla cambie, ese chasis sigue con la suya.'),
+  H3('Completar con la revisión vigente'),
+  P('**El problema (chasis 20465, plan #1009):** tenía 2 controles cargados con una revisión vieja. Después se publicó R.07.00.76 y la pantalla ofrecía aplicarla, pero el sistema la rechazaba ("ya hay controles registrados") para no perder esos 2 registros. Resultado: el chasis no podía completar su planilla.'),
+  P('**La solución:** un botón que pasa el chasis a la revisión vigente **sin tocar lo ya registrado**:'),
+  ...CODE(
+`public static function registrado($row): bool {
+    return $row->resultado !== 'pendiente' || $row->valor
+        || $row->observaciones || $row->evidencia_path || $row->fecha_control;
+}
+
+public static function completarConVigente(UnidadProduccion $unidad): array {
+  return DB::transaction(function () use ($unidad) {
+    $u = UnidadProduccion::whereKey($unidad->id)->lockForUpdate()->firstOrFail();
+    ...
+    foreach ($rows as $row) {
+        $item = $items->get($row->control_calidad_id);
+        if (self::registrado($row)) {      // 1) lo cargado no se toca
+            $n['conservados']++;
+        } elseif ($item) {                 // 2) pendiente → definición nueva
+            $row->update([...$item]); $n['actualizados']++;
+        } else {                           // 3) pendiente que ya no existe
+            $row->delete(); $n['quitados']++;
+        }
+    }
+    // 4) se agregan los controles nuevos de la revisión vigente
+    // 5) se fija la revisión y se registra en el historial
+    return $n;   // "87 controles agregados, 2 registrados conservados"
+  });
+}`, 'app/Services/CalidadDocumental.php (resumido)'),
+  P('El `lockForUpdate()` bloquea el chasis mientras dura la operación, así dos personas no pueden hacerlo al mismo tiempo. No se puede usar en unidades entregadas o canceladas.'),
+
+  H2('5.4 Tablero'),
+  ...PARAQUE('Es la pantalla de inicio (`dashboard`). Muestra de un vistazo los planes por etapa, las entregas en riesgo, el Gantt por sector y, al final y plegadas, las unidades equivalentes del mes.'),
+  P('**Archivos:** `TableroProduccionController`, `resources/views/dashboard.blade.php`, `resources/views/tablero/etapas.blade.php`.'),
+  B('**Planes por etapa:** al filtrar por una etapa de chasis aparece el botón *Avanzar por etapa: X*, que abre Avance por etapa ya filtrado.'),
+  B('**Gantt por sector:** barras planificadas contra reales; las explicaciones se movieron debajo del gráfico.'),
+  B('**UE por etapa:** un bloque `<details>` plegado. Cada barra muestra qué plan o chasis aporta UE (`sumarUe()` guarda un `detalle` con claves `plan:id` o `unidad:id`).'),
+
+  H2('5.5 Ventas'),
+  ...PARAQUE('Ventas necesita ver qué unidades hay, de qué plan son y **cuándo estarán listas**, para comprometer fechas con los clientes sin preguntar a planta.'),
+  P('**Archivos:** controlador de ventas, `resources/views/ventas/index.blade.php`, servicio `ColorVenta`, modelos `Venta`, `VentaAsignacion`, `VentaDetalle`, `VentaHistorial`.'),
+  P('Las unidades se ordenan por fecha estimada de entrega (la más próxima primero); las que no tienen fecha van al final. Junto al chasis se muestra el número de plan:'),
+  ...CODE(
+`@foreach ($unidadesProducto->sortBy(fn ($u) => sprintf('%s-%010d-%s',
+        $u->estimacion_entrega['fecha'] ?? '9999-12-31',   // sin fecha → al final
+        $u->planProducto?->plan?->numero ?? 0,             // luego por plan
+        $u->chasis), SORT_NATURAL) as $unidad)`, 'ventas/index.blade.php — orden por entrega'),
+
+  H2('5.6 Informe del plan y edición de fechas'),
+  ...PARAQUE('Un informe **imprimible** (o guardable como PDF) con todo el plan: datos generales, cronograma planificado contra real con su desvío, resumen por unidad (entrega estimada, cliente, calidad) y el proceso detallado de cada chasis.'),
+  P('**Archivos:** `PlanProduccionController::informe()` y `actualizarFechas()`, vista `produccion/planes/informe.blade.php` (página independiente con CSS para A4). Se abre con el botón *Informe del plan* en la pantalla de unidades del plan; `?detalle=1` agrega el detalle por chasis.'),
+  P('Para las etapas del chasis el informe calcula una fecha **prevista**: fin de Prepintura + (días de Prepintura − días restantes de la etapa). OK Calidad cuenta como 0 días.'),
+  H3('Editar las fechas del plan'),
+  P('En la misma pantalla de unidades se pueden cambiar las fechas planificadas del plan. Si se tilda *Correr etapas* (viene marcado), las etapas del plan que todavía no empezaron se corren la misma cantidad de días hábiles, hacia adelante o hacia atrás:'),
+  ...CODE(
+`private function moverHabiles(EstimadorEntrega $calendario, string $fecha, int $dias): string
+{
+    $f = CarbonImmutable::parse($fecha);
+    $paso = $dias >= 0 ? 1 : -1;                  // adelante o atrás
+    for ($restantes = abs($dias); $restantes > 0; ) {
+        $f = $f->addDays($paso);
+        if ($calendario->habil($f)) $restantes--;   // mismo calendario que la estimación
+    }
+    return $f->toDateString();
+}`, 'PlanProduccionController.php'),
+
+  H2('5.7 Identificar pieza'),
+  ...PARAQUE('En planta, un operario encuentra una pieza y no sabe qué código es ni a qué producto pertenece. La idea es sacarle una foto y que la app sugiera el código.'),
+  P('**Estado:** Fase 1 terminada (commit `ef834dd`): catálogo de piezas, importador desde Excel, sincronización de imágenes y pantalla con botón de cámara. **Fases 2 a 5 pendientes:** el reconocimiento por foto usará la API de Claude (Anthropic). Requiere que la clave `ANTHROPIC_API_KEY` se cargue en el `.env` **por el responsable**; nunca se pega en chats ni se sube a Git.'),
+  P('**Archivos:** `routes/piezas.php`, `PiezaIdentificacionController`, modelos `Pieza`, `PiezaDestino`, `PiezaIdentificacion`, comandos `ImportarPiezas` y `SincronizarImagenesPiezas`. Especificación completa: `docs/identificar-piezas-por-foto.md`. Las imágenes del catálogo no se suben a Git.'),
+  ...CODE(
+`Route::middleware('auth')->prefix('piezas')->name('piezas.')->group(function () {
+    Route::get('/identificar', [P::class, 'index'])->name('identificar');
+    Route::get('/referencia/{cod}', [P::class, 'referencia'])
+        ->where('cod', '[0-9]{1,30}')->name('referencia');
+});`, 'routes/piezas.php'),
+
+  H2('5.8 Otros módulos'),
+  TABLA(['Módulo', 'Para qué', 'Dónde mirar'], [
+    ['Hallazgos de calidad', 'Registrar problemas encontrados, con movimientos y aviso por correo', '`HallazgoCalidad`, `HallazgoMovimiento`, `resources/views/calidad`'],
+    ['Planificación semanal', 'Ver la carga por semana con período Desde/Hasta', '`PlanificacionSemanal`, `resources/views/planificacion`'],
+    ['Precarga de planificación', 'Completar fechas planificadas de las etapas del plan a partir de los plazos', '`PrecargarPlanificacion`'],
+    ['Terceros', 'Trabajos hechos fuera de planta por plan', '`EjecucionTerceros`'],
+    ['Mantenimiento', 'Máquinas, tareas, registros y órdenes; liberación de equipos', '`routes/mantenimiento.php`, `EstadoMantenimiento`, `resources/views/mantenimiento`'],
+    ['QR del chasis', 'Cada chasis tiene un QR que abre Producción móvil con esa unidad', '`UnidadQrController::show` → `produccion.movil?unidad=id`'],
+    ['ABM', 'Productos, clientes, plazos de entrega, calendario no laboral', '`resources/views/abm`'],
+  ], [2300, 3700, 3026]),
+);
+
+// ===== 6. Pruebas =====
+c.push(
+  H1('6. Pruebas automáticas'),
+  ...PARAQUE('Las pruebas son pequeños programas que crean datos de ejemplo, usan la app y verifican el resultado. Sirven para que un cambio nuevo no rompa algo que ya funcionaba, sin tener que probar todo a mano.'),
+  ...CODE(
+`# Todas las pruebas
+C:\\xampp83\\php\\php.exe artisan test
+
+# Solo un archivo o un grupo
+C:\\xampp83\\php\\php.exe artisan test --filter=EstimadorCronograma`, 'Cómo correrlas'),
+  P('Usan una base **SQLite en memoria**: se crea vacía al empezar cada prueba y desaparece al terminar. No tocan la base local ni la del hosting. La conexión `cotizador` también se redirige a SQLite durante las pruebas.'),
+  P('Los nombres de las pruebas describen la regla de negocio que verifican. Por ejemplo, en `EstimadorCronogramaTest.php`:'),
+  ...CODE(
+`test_sin_avances_usa_el_cronograma_del_plan_y_el_plazo_de_prepintura
+test_una_etapa_terminada_tarde_corre_la_entrega_por_el_atraso
+test_etapas_pendientes_vencidas_no_cuentan_como_atraso_pero_en_proceso_si
+test_en_etapas_del_chasis_usa_el_plazo_y_respeta_desde_hoy
+test_sin_cronograma_sigue_usando_la_tabla_de_plazos
+test_informe_del_plan_muestra_cronograma_unidades_entrega_y_calidad
+test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron`),
+  TABLA(['Archivo de prueba', 'Qué cubre'], [
+    ['`EstimadorCronogramaTest`', 'Entrega estimada por cronograma, informe y edición de fechas del plan'],
+    ['`AvancePorEtapaTest`', 'Carga en grupo, bloqueos y reversión ante errores'],
+    ['`FechasRealesUnidadTest`', 'Reglas de fechas del avance individual'],
+    ['`CalidadCompletarRevisionTest`', 'Completar con revisión vigente conservando registros'],
+    ['`CalidadCargaRapidaTest`, `HallazgosCalidadTest`', 'Autocontrol y hallazgos'],
+    ['`TableroPlanesPorEtapaTest`', 'Tablero y detalle de UE'],
+    ['`PlanificacionMultipleTest`, `PlanificacionSemanalTest`', 'Planificación'],
+    ['`ColorVentaTest`, `MantenimientoTest`, `PiezasCatalogoTest`', 'Ventas, mantenimiento y catálogo de piezas'],
+  ], [4000, 5026]),
+  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado: 115 pruebas correctas, 21 fallas conocidas.'),
+);
+
+// ===== 7. Cómo trabajamos =====
+c.push(
+  H1('7. Cómo trabajamos'),
+  H2('7.1 El ciclo de un cambio'),
+  ...IMAGEN('flujo', 1200, 145, 'Figura 6. Pasos desde el pedido hasta producción.'),
+  N('**Pedido:** se describe el problema con capturas y, si hace falta, el resultado de alguna consulta SQL en phpMyAdmin.'),
+  N('**Código:** se modifica en local. La lógica nueva va en un servicio; el controlador solo coordina.'),
+  N('**Pruebas:** se agrega una prueba para la regla nueva y se corre la suite completa.'),
+  N('**Paquete:** se arma `docs/hosting/<nombre>/` con ZIP, LEEME y SQL si corresponde (ver 3.2 y 3.3).'),
+  N('**Hosting:** se suben y extraen los archivos en cPanel siguiendo el LEEME, y se prueba en producción.'),
+  N('**Git:** con el visto bueno, commit en `main` y push a GitHub.'),
+  H2('7.2 Reglas del proyecto'),
+  B('No instalar paquetes nuevos (composer/npm) sin consultarlo antes.'),
+  B('No tocar ni subir archivos `.env`; documentar variables nuevas en `.env.example`.'),
+  B('Claves de API (como `ANTHROPIC_API_KEY`) nunca en chats ni en Git.'),
+  B('Las imágenes del catálogo de piezas no van a Git.'),
+  B('Validar siempre en el servidor (`$request->validate`), aunque la pantalla ya valide.'),
+  B('Operaciones que tocan varias filas: dentro de `DB::transaction`.'),
+  B('Mensajes de error en castellano y que digan qué hacer ("Indicá la fecha de inicio…").'),
+  H2('7.3 Guía rápida para un desarrollador nuevo'),
+  N('Clonar el repositorio en `C:\\xampp83\\htdocs\\appProduccion` y copiar `.env.example` a `.env` (pedir las credenciales al responsable).', 'nuevo'),
+  N('Instalar dependencias con Composer usando PHP 8.3 y crear la base local; correr `artisan migrate`.', 'nuevo'),
+  N('Correr `artisan test`: deben pasar todas salvo las 21 conocidas.', 'nuevo'),
+  N('Leer este manual, capítulos 1 a 4, y luego `routes/web.php` para ver todas las pantallas.', 'nuevo'),
+  N('Para entender un cálculo, ir al servicio correspondiente en `app/Services` y a su prueba en `tests/Feature`.', 'nuevo'),
+  N('Antes de subir algo al hosting, leer un `LEEME-HOSTING.txt` existente como modelo.', 'nuevo'),
+);
+
+// ===== 8. Historial =====
+const hist = [
+  ['17/10/2026', 'Base del sistema: Laravel 12, login, roles y permisos, conexión con Club Comofra y Cotizador'],
+  ['18/10/2026', 'Planes con varios productos, componentes por unidad y avances por plan y unidad'],
+  ['19–21/10/2026', 'Acceso móvil, vista responsive y protección de unidades entregadas'],
+  ['22–24/10/2026', 'Controles de calidad por familia y etapa, integrados con los avances'],
+  ['25–27/10/2026', 'Ventas y asignaciones; plazos, demoras y entregas; lectura de QR'],
+  ['29/10–05/11/2026', 'Gantt por sector y mejoras de planificación'],
+  ['10–11/11/2026', 'Nuevo ingreso e instalación móvil; planificación automática de fechas; hallazgos'],
+  ['13–17/11/2026', 'Mantenimiento; planificación semanal; informe imprimible de calidad'],
+  ['24–30/11/2026', 'Terceros por plan, color en ventas, autocontrol con cierre automático de calidad'],
+  ['17/12/2026', 'Identificar pieza (fase 1) y aviso de carga en el login'],
+  ['18/12/2026', 'Completar chasis con la revisión vigente conservando controles registrados (`22da046`)'],
+  ['23/12/2026', 'Avance por etapa, tablero reordenado con detalle de UE y fecha común para todas las etapas (`a3c2ef6`, `dbb517d`)'],
+  ['26/12/2026', 'Ventas con número de plan y orden por entrega (`ef43c8e`)'],
+  ['26/12/2026', 'Entrega estimada por cronograma del plan, edición de fechas e informe del plan (`1eea7e4`)'],
+];
+c.push(
+  H1('8. Historial de cambios'),
+  P('Resumen por fecha a partir del historial de Git (`git log`). Para ver el detalle de un cambio: `git show <código>`.'),
+  TABLA(['Fecha', 'Cambio'], hist, [2000, 7026]),
+  ESP(),
+  P('Cada vez que se agregue una funcionalidad, se actualiza el capítulo del módulo correspondiente y se suma una fila a esta tabla.'),
+);
+
+// ---------- documento ----------
+const doc = new Document({
+  creator: 'appProduccion', title: 'Manual técnico appProduccion', description: 'Manual técnico del proyecto appProduccion',
+  styles: {
+    default: { document: { run: { font: 'Arial', size: 21, color: '222222' } } },
+    paragraphStyles: [
+      { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { font: 'Arial', size: 34, bold: true, color: VERDE },
+        paragraph: { spacing: { before: 600, after: 200 }, keepNext: true, outlineLevel: 0,
+          border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: VERDE, space: 6 } } } },
+      { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { font: 'Arial', size: 27, bold: true, color: AZUL },
+        paragraph: { spacing: { before: 320, after: 120 }, keepNext: true, outlineLevel: 1 } },
+      { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { font: 'Arial', size: 23, bold: true, color: OCRE },
+        paragraph: { spacing: { before: 220, after: 80 }, keepNext: true, outlineLevel: 2 } },
+    ],
+  },
+  numbering: {
+    config: [
+      { reference: 'vinetas', levels: [
+        { level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 540, hanging: 270 } } } },
+        { level: 1, format: LevelFormat.BULLET, text: '–', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 1080, hanging: 270 } } } },
+      ] },
+      { reference: 'pasos', levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 540, hanging: 360 } } } }] },
+      { reference: 'nuevo', levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 540, hanging: 360 } } } }] },
+    ],
+  },
+  sections: [{
+    properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 } }, titlePage: true },
+    headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: 'appProduccion · Manual técnico', size: 16, color: GRIS })] })] }) },
+    footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Página ', size: 16, color: GRIS }), new TextRun({ children: [PageNumber.CURRENT], size: 16, color: GRIS })] })] }) },
+    children: c.flat(3),
+  }],
+});
+
+Packer.toBuffer(doc).then(buf => { fs.writeFileSync(OUT, buf); console.log('OK', OUT, buf.length); });
