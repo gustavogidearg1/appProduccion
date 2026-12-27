@@ -37,8 +37,10 @@ Por qué se pide así:
 | Operadores habilitados | Panel de mantenimiento › Operadores (solo supervisor) |
 | Órdenes de trabajo | https://produccion.comofrasrl.com.ar/mantenimiento/ordenes (Hallazgos y órdenes) |
 | Informe de una orden | /mantenimiento/ordenes/{número}/informe (por ejemplo, /mantenimiento/ordenes/453/informe) |
+| Mis tareas | https://produccion.comofrasrl.com.ar/mantenimiento/mis-tareas |
+| Datos faltantes (solo supervisor) | https://produccion.comofrasrl.com.ar/mantenimiento/datos-faltantes |
 
-En el menú lateral hay dos entradas: **Control de equipos** (para todos) y **Panel de mantenimiento**, el módulo completo. Dentro del Panel están: Preventivo y máquinas, Controles, Calendario, Hallazgos y órdenes, Registrar hallazgo, Operadores y Configuración. Las dos últimas son solo para el supervisor.
+En el menú lateral, **Control de equipos** está en el grupo Operación, para todos. En el grupo Mantenimiento están **Mis tareas** y **Panel de mantenimiento**, que es el módulo completo. Dentro del Panel están: Mis tareas, Preventivo y máquinas, Controles, Calendario, Hallazgos y órdenes, Registrar hallazgo, Operadores, Datos faltantes y Configuración. Las tres últimas son solo para el supervisor.
 
 ## ¿Dónde se carga un control?
 
@@ -181,6 +183,49 @@ Las órdenes anteriores a esta mejora muestran "sin dato" en tipo, parada y caus
 6. **11:45 · El supervisor** prueba el equipo bajo carga y libera la orden con "Sin pérdidas tras 30 minutos bajo carga". Después va a la ficha del autoelevador y elige **Rehabilitar (reparado)** con su motivo.
 7. **Para la auditoría**, se abre "Informe para imprimir" y queda todo en una hoja: falla, parada, causa, solución, repuestos, horas y firmas de cada paso.
 
+## Mis tareas
+
+**Dónde:** menú lateral › grupo Mantenimiento › **Mis tareas** (https://produccion.comofrasrl.com.ar/mantenimiento/mis-tareas). También es el primer botón, verde, de las secciones de Mantenimiento.
+
+Responde "¿qué me toca hacer hoy?". Arriba tiene tres botones con contadores para saltar a cada parte.
+
+1. **Mis órdenes**: las órdenes asignadas a quien entra, pendientes o en proceso. Primero las de compromiso vencido (en rojo), después por prioridad. Si el equipo está parado, lo dice.
+2. **Preventivos para hacer** (solo sector Mantenimiento o Administrador): los vencidos ("Venció hace 10 días") y los que vencen en los próximos 7 días. Los ve todo Mantenimiento: el que lo hace, lo registra. Con más de 5, aparece un buscador por equipo o tarea.
+3. **Para decidir** (solo sector Mantenimiento o Administrador):
+   - órdenes terminadas que falta probar y liberar;
+   - órdenes sin responsable;
+   - controles con falla sin decisión;
+   - equipos frenados.
+
+**Registrar un preventivo hecho:** en la tarjeta, **"Registrar hecho"** abre un formulario corto ahí mismo.
+- La fecha viene con la de hoy y se puede cambiar si se hizo otro día (nunca a futuro).
+- "¿Qué se hizo?" es obligatorio. Si no hubo nada que comentar, el botón "Hecho según instrucciones, sin novedades" completa el texto.
+- Horas y repuestos o insumos son opcionales.
+- Si se tilda **"Encontré una falla"**, al guardar se abre "Registrar hallazgo" con el equipo y el título ya cargados, para crear la orden.
+- Al guardar, la próxima fecha se calcula sola con la frecuencia de la tarea.
+
+Quien no es de Mantenimiento solo ve sus órdenes asignadas. El operador sigue usando **Control de equipos** ("Mis controles de hoy"), que es su lista de tareas.
+
+Los preventivos que no tienen ninguna fecha no aparecen como vencidos, para no inventar. El supervisor ve un aviso gris con cuántos son y un enlace a **Datos faltantes**.
+
+## Datos faltantes (supervisor)
+
+**Dónde:** Panel de mantenimiento › botón **Datos faltantes** (https://produccion.comofrasrl.com.ar/mantenimiento/datos-faltantes). Solo para el sector Mantenimiento o Administrador.
+
+Sirve para completar en tandas lo que figura "sin dato". Arriba muestra el avance con tres barras: preventivos con fecha, máquinas con tipo y máquinas con datos completos. Se puede filtrar por tipo de máquina (incluye "Sin tipo") y por número o nombre. **Cada fila se guarda sola**, sin recargar la página, y queda en el historial quién la completó.
+
+**Pestaña "Preventivos sin fecha"**, agrupada por equipo. En cada tarea se elige una opción y se toca Guardar:
+- **"Se hizo por última vez el…"**: la próxima fecha la calcula la app con la frecuencia. No acepta fechas futuras.
+- **"No se sabe: hacerla por primera vez el…"**: hoy o más adelante. Es la opción cuando nadie sabe, para no inventar una fecha pasada.
+- Las tareas sin frecuencia en días (por ejemplo, "Planilla específica") solo tienen la segunda opción.
+- Si un equipo tiene varias tareas y nadie sabe cuándo se hicieron, **"Programar todas juntas"** les pone la misma fecha a todas.
+
+Consejo: repartir las fechas "por primera vez" en varias semanas. Si todas quedan el mismo día, ese día aparecen todas juntas en Mis tareas.
+
+**Pestaña "Datos de máquinas":** tipo, número de serie, modelo, año y horómetro, en una sola fila. Lo que se deja vacío queda "sin dato". El año no puede ser futuro. El horómetro es la lectura de hoy.
+
+Si dos personas cambian lo mismo a la vez, la segunda recibe un aviso y tiene que recargar, en vez de pisar el dato.
+
 ## Operadores habilitados (autoelevador)
 
 En Panel › Operadores el supervisor carga, por cada usuario:
@@ -270,6 +315,8 @@ Cada alerta lleva a la pantalla donde se resuelve.
 - **Todos los checklists siguen en borrador**, incluido "Control diario de autoelevador". Por eso todavía no aparecen controles para completar.
 - El autoelevador 1300 ya tiene su QR generado.
 - La **orden de trabajo completa** está en Producción desde el 27/12/2026. Incluye tipo, parada, repuestos, horas-hombre, causa obligatoria al cerrar e informe para imprimir.
+- **Mis tareas** y **Datos faltantes** están en Producción desde el 27/12/2026.
+- De unos 465 preventivos, la mayoría (alrededor de 406) todavía no tiene fecha: se completan en Datos faltantes. Las máquinas todavía no tienen cargados serie, modelo, año ni horómetro.
 
 Próximos pasos:
 1. Publicar el checklist del autoelevador.
@@ -277,11 +324,11 @@ Próximos pasos:
 3. Habilitar operadores y cargar sus fechas.
 4. Hacer una primera prueba en el celular.
 5. Confirmar las normas con Higiene y Seguridad.
-6. Asignar tipo a las máquinas sin tipo.
+6. Completar en Datos faltantes las fechas de los preventivos y el tipo de las máquinas que no lo tienen.
 7. Explicar a los operadores.
 
 **Próximas fases:**
-- Fase 2: la orden de trabajo completa ya está hecha. Faltan "Mis tareas", la habilitación por tipo de máquina y completar los datos faltantes.
+- Fase 2: ya están hechos la orden de trabajo completa, "Mis tareas" y "Datos faltantes". Falta la habilitación de operadores por tipo de máquina, que se hará cuando se publique algún checklist de otro tipo (por ejemplo, puente grúa o izaje).
 - Fase 3: repuestos y stock, y cronograma mensual tipo calendario.
 - Fase 4: indicadores, ayuda y manual.
 
@@ -304,4 +351,11 @@ El QR y el tablero de alertas se adelantaron y ya están hechos.
 - **Liberé la orden pero el equipo sigue frenado.** Es así a propósito: el supervisor lo rehabilita en la ficha de la máquina con "Rehabilitar (reparado)".
 - **¿Cómo cuento las horas-hombre?** Personas por horas trabajadas en cada intervención: 2 personas durante 3 horas son 6.
 - **¿Dónde saco el informe de una orden?** Abrí la orden y tocá "Informe para imprimir", arriba a la derecha. Desde ahí se imprime o se guarda en PDF.
+- **¿Qué tengo que hacer hoy?** Entrá a Mantenimiento › **Mis tareas**: están tus órdenes, los preventivos vencidos o de esta semana y, si sos supervisor, lo que espera tu decisión.
+- **"Mis órdenes" está vacío.** No tenés órdenes asignadas. El supervisor las asigna desde la orden con "Registrar seguimiento › Asignar responsable"; las que no tienen responsable le aparecen al supervisor en "Para decidir".
+- **Un preventivo dice "Venció hace 1505 días".** El último registro es muy viejo. Si la tarea se hizo y no se registró, cuando se vuelva a hacer se toca "Registrar hecho" con la fecha real, y la lista se va depurando sola.
+- **Hice un preventivo y encontré una falla.** En "Registrar hecho" tildá "Encontré una falla": al guardar se abre la orden con el equipo ya cargado.
+- **Un preventivo no aparece en Mis tareas.** Puede que no tenga fecha (cargala en Datos faltantes), que esté al día (vence en más de 7 días) o que la máquina esté inactiva.
+- **No sé cuándo se hizo un preventivo por última vez.** En Datos faltantes elegí "No se sabe: hacerla por primera vez el…" y poné una fecha de hoy en adelante. No inventes una fecha pasada.
+- **Me equivoqué al registrar un preventivo.** Alguien del sector Mantenimiento o Administrador lo anula: en la ficha de la máquina, en el historial de intervenciones, se usa "Anular registro por error" con el motivo. Queda guardado y se recalcula la próxima fecha.
 - **¿Puedo usar el usuario de un compañero?** No. La firma es personal, y un usuario compartido invalida el registro.

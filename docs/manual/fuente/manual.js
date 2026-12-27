@@ -117,7 +117,7 @@ c.push(
   new Paragraph({ spacing: { after: 600 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: VERDE, space: 8 } }, children: [new TextRun({ text: 'Cómo está armada la aplicación de producción de Comofra, por qué se hizo cada parte y dónde está el código importante.', size: 24, color: GRIS })] }),
   P('**Para quién es:** para Gustavo (responsable del sistema) y para cualquier desarrollador que se sume al proyecto.'),
   P('**Cómo leerlo:** cada capítulo empieza por el **para qué** (lo que ve el usuario en planta, ventas o calidad) y después muestra el **cómo** (archivos, tablas y fragmentos de código). No hace falta leerlo de corrido: los capítulos 1 a 4 dan el mapa general y el 5 se puede consultar módulo por módulo.'),
-  P('**Versión:** diciembre 2026 · último commit documentado: `088d78a` (Mantenimiento: orden de trabajo completa).'),
+  P('**Versión:** diciembre 2026 · último commit documentado: `77fce94` (Mantenimiento: Mis tareas y Datos faltantes).'),
   P('**Producción:** https://produccion.comofrasrl.com.ar · **Repositorio:** GitHub, rama `main`.'),
 );
 
@@ -501,9 +501,9 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   H2('5.8 Mantenimiento (ISO 9001)'),
   ...PARAQUE([
     'Que el mantenimiento **se llene de verdad**: el operador hace el control del equipo antes de usarlo, desde el celular y al pie de la máquina; si algo está mal, Mantenimiento se entera en el momento y un responsable decide si el equipo se puede usar. Todo queda firmado y con historial, como pide ISO 9001 (7.1.3 Infraestructura y 7.5 Información documentada).',
-    'El proyecto completo tiene 4 fases. La fase 1 (control diario, operadores habilitados, configuración con revisiones) está instalada en Producción; además se adelantaron de las fases siguientes el **QR por equipo** y el **tablero de alertas**. De la fase 2 ya está hecha la **orden de trabajo completa**.',
+    'El proyecto completo tiene 4 fases. La fase 1 (control diario, operadores habilitados, configuración con revisiones) está instalada en Producción; además se adelantaron de las fases siguientes el **QR por equipo** y el **tablero de alertas**. De la fase 2 ya están hechos la **orden de trabajo completa**, **Mis tareas** y **Datos faltantes**; falta la habilitación de operadores por tipo de máquina.',
   ]),
-  P('**Archivos:** `routes/mantenimiento.php`; controladores `MantenimientoController` (panel, máquinas, órdenes, alertas), `MantenimientoControlController` (controles, celular, QR, avisos, corrección, informe), `MantenimientoConfigController` (tipos, checklists, puntos, revisiones), `MantenimientoOperadorController`; trait `Concerns/AccesoMantenimiento`; servicios `ChecklistMantenimiento` y `EstadoMantenimiento`; vistas en `resources/views/mantenimiento` (el celular usa el layout propio `layouts/movil.blade.php`).'),
+  P('**Archivos:** `routes/mantenimiento.php`; controladores `MantenimientoController` (panel, máquinas, órdenes, alertas), `MantenimientoControlController` (controles, celular, QR, avisos, corrección, informe), `MantenimientoConfigController` (tipos, checklists, puntos, revisiones y datos faltantes), `MantenimientoOperadorController`; trait `Concerns/AccesoMantenimiento`; servicios `ChecklistMantenimiento` y `EstadoMantenimiento`; vistas en `resources/views/mantenimiento` (el celular usa el layout propio `layouts/movil.blade.php`).'),
   H3('Modelo de datos'),
   TABLA(['Tabla', 'Qué guarda'], [
     ['`mantenimiento_maquinas`', 'Máquinas: tipo, criticidad, horómetro, estado, bloqueo (frenada / en reparación) y token del QR'],
@@ -576,6 +576,27 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
     return round(max(0, CarbonImmutable::parse($o->parada_inicio)->diffInMinutes($fin, false)) / 60, 1);
 }`, 'app/Http/Controllers/MantenimientoController.php'),
   OJO('Las listas de tipos, causas y unidades (`TIPOS_ORDEN`, `CAUSAS`, `UNIDADES`) son constantes del controlador y no un archivo de `config/`: el hosting puede tener la configuración en caché, y un archivo nuevo de config no se leería sin correr `artisan config:clear`, que allí no se puede ejecutar.'),
+  H3('Mis tareas (fase 2)'),
+  ...PARAQUE('Una sola pantalla que responde «¿qué me toca hacer hoy?». Antes, las órdenes, los preventivos y las decisiones pendientes estaban en pantallas distintas y nadie tenía su lista personal. El operador no cambia: su lista sigue siendo «Mis controles de hoy».'),
+  P('**Archivos:** `MantenimientoController::misTareas()`, vista `mis-tareas.blade.php`, ruta `mantenimiento.mis-tareas` (`/mantenimiento/mis-tareas`), entrada en `layouts/menu.blade.php` (grupo Mantenimiento) y primer botón de `nav.blade.php`. No agrega tablas: todo se calcula con datos existentes.'),
+  TABLA(['Sección', 'Quién la ve', 'De dónde sale'], [
+    ['Mis órdenes', 'Todos', '`mantenimiento_ordenes` con `responsable_id` = usuario, pendiente o en proceso; primero compromiso vencido, después prioridad'],
+    ['Preventivos para hacer', 'Supervisor (sector Mantenimiento o Administrador)', '`tareas()` con `EstadoMantenimiento::calcular`: estados `vencida` y `proxima` (7 días). Los ve todo el sector'],
+    ['Para decidir', 'Supervisor', 'Órdenes con `estado_liberacion` pendiente, órdenes sin responsable, ejecuciones con `decision_pendiente` y máquinas con `bloqueo`'],
+  ], [2000, 2600, 4426]),
+  ...IMAGENES2('mant-mis-tareas-1', 'mant-mis-tareas-2', 540, 1170, 'Figura 10. Mis tareas en el celular a 360 px: órdenes asignadas y preventivos vencidos o próximos (datos de prueba).'),
+  B('**Registro rápido:** «Registrar hecho» usa la ruta existente `registros.crear` (`MantenimientoController::registrar`) con la `version` de la tarea. El botón «Hecho según instrucciones, sin novedades» solo completa el texto si está vacío: la persona lo confirma.'),
+  B('**«Encontré una falla»:** si llega `falla=1`, después de guardar `registrar()` redirige a `ordenes.nueva?maquina_id=…&titulo=…`; `orden-form.blade.php` toma esos valores de la dirección con `old(campo, request(campo))`.'),
+  B('**Sin inventar:** las tareas sin registro ni fecha inicial (`sin_registro`) no se muestran como vencidas; el supervisor ve cuántas son y un enlace a Datos faltantes.'),
+  H3('Datos faltantes (fase 2)'),
+  ...PARAQUE('Completar en tandas lo que figura «sin dato»: la mayoría de los preventivos no tenía fecha, así que la app no podía avisarlos, y las máquinas no tenían tipo, serie, modelo, año ni horómetro. Lo que no se sabe se deja vacío o se programa hacia adelante: nunca se inventa una fecha pasada.'),
+  P('**Archivos:** `MantenimientoConfigController` (`datos`, `datosTarea`, `datosTareasEquipo`, `datosMaquina`), vista `datos.blade.php`, rutas `mantenimiento.datos*` (`/mantenimiento/datos-faltantes`). Solo supervisor (`escritura()`). No agrega columnas.'),
+  ...IMAGEN('mant-datos', 1084, 690, 'Figura 11. Datos faltantes: avance y preventivos sin fecha agrupados por equipo (datos de prueba).', 520),
+  B('**Preventivo sin fecha** = tarea activa de máquina activa, sin `fecha_inicial` y sin registros vigentes (`tareasSinFecha()`, con `whereNotExists`). Se pagina por equipo (15 por página) para completar todas sus tareas juntas.'),
+  B('**«Se hizo por última vez el…»** (no futura) guarda en `fecha_inicial` esa fecha más `frecuencia_dias`; **«No se sabe: hacerla por primera vez el…»** (hoy o después) guarda la fecha tal cual. Sin frecuencia en días solo se admite la segunda. «Programar todas juntas» aplica la segunda a todas las tareas sin fecha del equipo.'),
+  B('**Datos de máquina:** tipo, serie, modelo, año (hasta el año actual) y horómetro; vacío = NULL. Si cambia el horómetro se actualiza `horometro_fecha`. Se usa la `version` de la máquina.'),
+  B('**Guardado por fila:** el JavaScript de la vista envía cada formulario con `fetch` y `Accept: application/json`; el controlador responde JSON (o redirige si no hay JavaScript). Errores 422 y sesión vencida (419) se muestran en la misma fila. Cada cambio deja una fila en `mantenimiento_historial` (`fecha_completada` o `datos_completados`, con «antes → después»).'),
+  OJO('Al programar muchas tareas «por primera vez», conviene repartir las fechas: si todas caen el mismo día, ese día aparecen todas juntas en Mis tareas.'),
   H3('QR por equipo'),
   P('Cualquier máquina puede tener QR. `qrGenerar` crea un token aleatorio de 40 caracteres (`Str::random(40)`), `qrEtiquetas` dibuja la etiqueta en SVG con la librería endroid/qr-code y `qrQuitar` lo invalida. La ruta `/mantenimiento/qr/{token}` abre el control del equipo; si no puede (checklist sin publicar, equipo frenado o inactivo, varios controles) redirige con un aviso que explica el motivo.'),
   H3('Corregir, informe y alertas'),
@@ -630,10 +651,10 @@ test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron`),
     ['`CalidadCargaRapidaTest`, `HallazgosCalidadTest`', 'Autocontrol y hallazgos'],
     ['`TableroPlanesPorEtapaTest`', 'Tablero y detalle de UE'],
     ['`PlanificacionMultipleTest`, `PlanificacionSemanalTest`', 'Planificación'],
-    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector y orden de trabajo completa (parada, repuestos, causa e informe)'],
+    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector, orden de trabajo completa (parada, repuestos, causa e informe), Mis tareas y Datos faltantes'],
     ['`ColorVentaTest`, `PiezasCatalogoTest`', 'Ventas y catálogo de piezas'],
   ], [4000, 5026]),
-  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado (27/12/2026): 130 pruebas correctas, 21 fallas conocidas.'),
+  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado (27/12/2026): 132 pruebas correctas, 21 fallas conocidas.'),
 );
 
 // ===== 7. Cómo trabajamos =====
@@ -684,6 +705,8 @@ const hist = [
   ['27/12/2026', 'Control de equipos desde el celular, puntos como en Calidad, QR por equipo, alertas, corregir con motivo e informe (`fe82405`)'],
   ['27/12/2026', 'Aviso cuando el QR no puede abrir un control y botones de Mantenimiento contraídos en el celular (`c4c3dd9`, `7e99162`)'],
   ['27/12/2026', 'Orden de trabajo completa: tipo, parada, repuestos, horas-hombre, causa obligatoria al cerrar e informe imprimible (`088d78a`)'],
+  ['27/12/2026', 'Mis tareas: órdenes asignadas, preventivos para hacer con registro rápido y decisiones pendientes (`4738d60`)'],
+  ['27/12/2026', 'Datos faltantes: fechas de preventivos y datos de máquinas, guardado por fila (`77fce94`)'],
 ];
 c.push(
   H1('8. Historial de cambios'),
