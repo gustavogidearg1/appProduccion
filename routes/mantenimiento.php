@@ -31,6 +31,10 @@ Route::middleware('auth')->prefix('mantenimiento')->name('mantenimiento.')->grou
     Route::post('/ordenes/{id}/repuestos/{repuesto}/quitar', [M::class,'ordenRepuestoQuitar'])->whereNumber(['id','repuesto'])->name('ordenes.repuestos.quitar');
     // Fase 1: configuración, controles con checklist, operadores y documentos.
     Route::get('/configuracion', [MC::class,'index'])->name('config');
+    Route::get('/datos-faltantes', [MC::class,'datos'])->name('datos');
+    Route::post('/datos-faltantes/tareas/{tarea}', [MC::class,'datosTarea'])->whereNumber('tarea')->name('datos.tarea');
+    Route::post('/datos-faltantes/maquinas/{maquina}/tareas', [MC::class,'datosTareasEquipo'])->whereNumber('maquina')->name('datos.tareas-equipo');
+    Route::post('/datos-faltantes/maquinas/{maquina}', [MC::class,'datosMaquina'])->whereNumber('maquina')->name('datos.maquina');
     Route::post('/configuracion/tipos-maquina/{id?}', [MC::class,'tipoMaquinaGuardar'])->whereNumber('id')->name('config.tipos-maquina');
     Route::post('/configuracion/tipos-registro/{id?}', [MC::class,'tipoRegistroGuardar'])->whereNumber('id')->name('config.tipos-registro');
     Route::post('/configuracion/checklists', [MC::class,'checklistCrear'])->name('config.checklists.crear');

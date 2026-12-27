@@ -1,0 +1,30 @@
+﻿PAQUETE: MANTENIMIENTO - DATOS FALTANTES
+
+QUÉ CAMBIA
+- Pantalla nueva "Datos faltantes" (/mantenimiento/datos-faltantes), solo para el supervisor
+  (sector Mantenimiento o Administrador). Botón en las secciones de Mantenimiento, antes de Configuración.
+  * Preventivos sin fecha: por cada tarea, "se hizo por última vez el..." (la próxima la calcula la app
+    con la frecuencia) o "no se sabe: hacerla por primera vez el..." (hoy o más adelante).
+    También se pueden programar todas las tareas de un equipo juntas.
+  * Datos de máquinas: tipo, número de serie, modelo, año y horómetro. Lo vacío queda "sin dato".
+  * Arriba, el avance: preventivos con fecha, máquinas con tipo y máquinas con datos completos.
+  * Cada fila se guarda sola (sin recargar) y queda en el historial quién la completó.
+- "Mis tareas": el aviso de preventivos sin fecha ahora lleva a esta pantalla.
+
+NO HAY SQL: usa columnas que ya existen (mantenimiento_tareas.fecha_inicial y los datos de la máquina).
+No hay clases nuevas (no hace falta autoload).
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/MantenimientoConfigController.php
+  routes/mantenimiento.php
+  resources/views/mantenimiento/datos.blade.php        (nuevo)
+  resources/views/mantenimiento/nav.blade.php
+  resources/views/mantenimiento/mis-tareas.blade.php
+
+Requiere el paquete mantenimiento-mis-tareas ya instalado (routes/mantenimiento.php los incluye a los dos).
+
+PASOS
+1. Copia de seguridad de los archivos de la lista.
+2. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+3. Verificar: Panel de mantenimiento > botón "Datos faltantes". Arriba se ven las tres barras de avance.
+   Si la dirección da "404", la caché de rutas está vieja: vaciarla desde el panel o avisar.

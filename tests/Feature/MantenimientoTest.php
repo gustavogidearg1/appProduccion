@@ -144,6 +144,49 @@ class MantenimientoTest extends TestCase {
   $this->post("/mantenimiento/maquinas/$m1/tareas/$t2/registros",['version'=>1,'fecha'=>'2026-12-27','intervencion'=>'x'])->assertForbidden();
   $this->travelBack();
  }
+ public function test_datos_faltantes_completa_fechas_y_maquinas_sin_inventar(): void {
+  $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-27 10:00'));
+  $tipo=DB::table('mantenimiento_tipos_maquina')->insertGetId(['company_id'=>1,'nombre'=>'Tractor','activo'=>true,'created_at'=>now(),'updated_at'=>now()]);
+  $m1=DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>'1501','nombre'=>'Tractor viejo','grado'=>1,'estado'=>'activa','created_at'=>now(),'updated_at'=>now()]);
+  $m2=DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>'1502','nombre'=>'Tractor nuevo','grado'=>1,'estado'=>'activa','tipo_maquina_id'=>$tipo,'serie'=>'S1','modelo'=>'X','anio'=>2020,'horometro'=>10,'created_at'=>now(),'updated_at'=>now()]);
+  $tarea=fn($n,$m,$f)=>DB::table('mantenimiento_tareas')->insertGetId(['maquina_id'=>$m,'nombre'=>$n,'frecuencia_dias'=>$f,'activa'=>true,'created_at'=>now(),'updated_at'=>now()]);
+  $t1=$tarea('Limpieza',$m1,30); $t2=$tarea('Planilla de grúa',$m1,null); $t3=$tarea('Con registro',$m1,30); $t4=$tarea('Engrase',$m2,180); $t5=$tarea('Filtros',$m2,180);
+  DB::table('mantenimiento_registros')->insert(['tarea_id'=>$t3,'fecha'=>'2026-12-01','intervencion'=>'Hecho','autor_id'=>1,'autor_nombre'=>'Prueba']);
+  $this->get('/mantenimiento/datos-faltantes')->assertOk()
+   ->assertViewHas('avance',fn($a)=>$a['tareas_total']===5 && $a['tareas_sin']===4 && $a['maquinas_sin_tipo']===1 && $a['maquinas_incompletas']===1)
+   ->assertSee('Limpieza')->assertSee('Planilla de grúa')->assertDontSee('Con registro')->assertSee('Aplicar a las 2')->assertDontSee('@include(');
+  $url=fn($t)=>"/mantenimiento/datos-faltantes/tareas/$t";
+  // Última vez conocida: la próxima sale de la frecuencia.
+  $this->postJson($url($t1),['modo'=>'ultima','fecha'=>'2026-12-30','version'=>1])->assertStatus(422)->assertJsonValidationErrors('fecha');
+  $this->postJson($url($t1),['modo'=>'ultima','fecha'=>'2026-12-17','version'=>1])->assertOk()->assertJson(['ok'=>true]);
+  $this->assertSame('2027-01-16',DB::table('mantenimiento_tareas')->where('id',$t1)->value('fecha_inicial'));
+  $this->postJson($url($t1),['modo'=>'ultima','fecha'=>'2026-12-17','version'=>2])->assertStatus(422);
+  // Sin frecuencia: solo se puede programar la primera vez, hoy o más adelante.
+  $this->postJson($url($t2),['modo'=>'ultima','fecha'=>'2026-12-01','version'=>1])->assertStatus(422)->assertJsonValidationErrors('modo');
+  $this->postJson($url($t2),['modo'=>'proxima','fecha'=>'2026-12-20','version'=>1])->assertStatus(422)->assertJsonValidationErrors('fecha');
+  $this->postJson($url($t2),['modo'=>'proxima','fecha'=>'2027-01-10','version'=>1])->assertOk();
+  // Todas las del equipo juntas.
+  $this->postJson("/mantenimiento/datos-faltantes/maquinas/$m2/tareas",['fecha'=>'2027-02-01'])->assertOk()->assertJson(['cantidad'=>2]);
+  $this->assertSame(2,DB::table('mantenimiento_tareas')->where('fecha_inicial','2027-02-01')->count());
+  $this->assertSame(4,DB::table('mantenimiento_historial')->where('entidad','tarea')->count());
+  $this->get('/mantenimiento/datos-faltantes')->assertViewHas('avance',fn($a)=>$a['tareas_sin']===0)->assertSee('No quedan preventivos sin fecha');
+  $this->get('/mantenimiento/mis-tareas')->assertViewHas('sinFecha',0);
+  // Datos de la máquina: vacío queda sin dato; el año no puede ser futuro.
+  $dm="/mantenimiento/datos-faltantes/maquinas/$m1";
+  $this->get('/mantenimiento/datos-faltantes?vista=maquinas')->assertOk()->assertSee('Tractor viejo')->assertDontSee('Tractor nuevo');
+  $this->postJson($dm,['tipo_maquina_id'=>$tipo,'anio'=>2030,'version'=>1])->assertStatus(422)->assertJsonValidationErrors('anio');
+  $this->postJson($dm,['tipo_maquina_id'=>$tipo,'serie'=>' AB-12 ','modelo'=>'','anio'=>2015,'horometro'=>'1234.5','version'=>1])->assertOk()->assertJson(['version'=>2]);
+  $m=DB::table('mantenimiento_maquinas')->find($m1);
+  $this->assertSame([(int)$tipo,'AB-12',null,2015,'2026-12-27'],[(int)$m->tipo_maquina_id,$m->serie,$m->modelo,(int)$m->anio,$m->horometro_fecha]);
+  $this->assertStringContainsString('serie: sin dato → AB-12',DB::table('mantenimiento_historial')->where('entidad','maquina')->value('detalle'));
+  $this->postJson($dm,['tipo_maquina_id'=>$tipo,'version'=>1])->assertStatus(422)->assertJsonValidationErrors('version');
+  // Solo el supervisor.
+  $u=new class extends User { public function administraAvancesGlobales(): bool { return false; } };
+  $u->forceFill(['id'=>2,'name'=>'Operario','activo'=>true,'company_id'=>1]);$u->setRelation('sectors',collect());$this->actingAs($u);
+  $this->get('/mantenimiento/datos-faltantes')->assertForbidden();
+  $this->postJson($dm,['version'=>2])->assertForbidden();
+  $this->travelBack();
+ }
  public function test_orden_completa_parada_repuestos_causa_e_informe(): void {
   $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-28 15:00:00'));
   $this->post('/mantenimiento/maquinas',['numero'=>'A1','nombre'=>'Autoelevador','grado'=>1,'estado'=>'activa'])->assertRedirect();

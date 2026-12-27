@@ -6,7 +6,8 @@ use App\Http\Controllers\Concerns\AccesoMantenimiento;
 use App\Services\ChecklistMantenimiento as Checklist;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
+use Carbon\CarbonImmutable;
+use Illuminate\Validation\{Rule, ValidationException};
 
 // Configuración sin programador: tipos de máquina, tipos de registro y checklists con revisiones
 // (borrador → vigente → obsoleta). Cada control guarda la definición usada como JSON.
@@ -285,5 +286,122 @@ class MantenimientoConfigController extends Controller
         DB::table('mantenimiento_checklist_revisiones')->insert(['checklist_id' => $checklistId, 'numero' => ($ultima->numero ?? 0) + 1, 'estado' => 'borrador', 'contenido' => json_encode($contenido, JSON_UNESCAPED_UNICODE), 'preparado_por' => $q->user()->id, 'preparado_nombre' => $q->user()->name, 'created_at' => now(), 'updated_at' => now()]);
         $this->historial($q, 'checklist', $checklistId, 'revision_nueva', 'Revisión '.(($ultima->numero ?? 0) + 1));
         return true;
+    }
+
+    // ===== Datos faltantes: completar en tandas lo que hoy figura "sin dato" =====
+
+    // Tareas preventivas activas de máquinas activas que no tienen registro ni fecha inicial: la app no sabe cuándo tocan.
+    private function tareasSinFecha(int $e)
+    {
+        return DB::table('mantenimiento_tareas as t')->join('mantenimiento_maquinas as m', 'm.id', '=', 't.maquina_id')
+            ->where('m.company_id', $e)->where('m.estado', 'activa')->where('t.activa', true)->whereNull('t.fecha_inicial')
+            ->whereNotExists(fn ($s) => $s->from('mantenimiento_registros as r')->whereColumn('r.tarea_id', 't.id')->whereNull('r.anulado_en'));
+    }
+
+    private function maquinasIncompletas(int $e)
+    {
+        return DB::table('mantenimiento_maquinas')->where('company_id', $e)->where('estado', 'activa')
+            ->where(fn ($b) => $b->whereNull('tipo_maquina_id')->orWhereNull('serie')->orWhere('serie', '')->orWhereNull('modelo')->orWhere('modelo', '')->orWhereNull('anio')->orWhereNull('horometro'));
+    }
+
+    public function datos(Request $q)
+    {
+        $this->escritura($q); $e = $this->empresa($q);
+        $q->validate(['vista' => 'nullable|in:preventivos,maquinas', 'tipo' => 'nullable|string|max:20', 'buscar' => 'nullable|string|max:100']);
+        $vista = $q->input('vista', 'preventivos');
+        $tipos = DB::table('mantenimiento_tipos_maquina')->where('company_id', $e)->where('activo', true)->orderBy('nombre')->get(['id', 'nombre']);
+        $filtrar = function ($b, string $p = '') use ($q) {
+            if ($q->input('tipo') === 'sin') $b->whereNull($p.'tipo_maquina_id');
+            elseif ($q->filled('tipo')) $b->where($p.'tipo_maquina_id', (int) $q->input('tipo'));
+            if ($q->filled('buscar')) { $v = '%'.trim($q->input('buscar')).'%'; $b->where(fn ($w) => $w->where($p.'numero', 'like', $v)->orWhere($p.'nombre', 'like', $v)); }
+            return $b;
+        };
+        $activas = DB::table('mantenimiento_maquinas')->where('company_id', $e)->where('estado', 'activa');
+        $totalTareas = DB::table('mantenimiento_tareas as t')->join('mantenimiento_maquinas as m', 'm.id', '=', 't.maquina_id')->where('m.company_id', $e)->where('m.estado', 'activa')->where('t.activa', true)->count();
+        $avance = [
+            'tareas_total' => $totalTareas, 'tareas_sin' => $this->tareasSinFecha($e)->count(),
+            'maquinas_total' => (clone $activas)->count(), 'maquinas_sin_tipo' => (clone $activas)->whereNull('tipo_maquina_id')->count(),
+            'maquinas_incompletas' => $this->maquinasIncompletas($e)->count(),
+        ];
+        $tareas = collect(); $maquinas = null;
+        if ($vista === 'preventivos') {
+            // Se pagina por equipo para poder completar todas sus tareas juntas.
+            $ids = $filtrar($this->tareasSinFecha($e), 'm.')->select('m.id', 'm.numero')->distinct();
+            $maquinas = DB::query()->fromSub($ids, 'x')->orderByRaw('LENGTH(numero), numero')->paginate(15)->withQueryString();
+            $detalle = DB::table('mantenimiento_maquinas as m')->leftJoin('mantenimiento_tipos_maquina as tm', 'tm.id', '=', 'm.tipo_maquina_id')
+                ->whereIn('m.id', collect($maquinas->items())->pluck('id'))->get(['m.id', 'm.numero', 'm.nombre', 'tm.nombre as tipo_nombre'])->keyBy('id');
+            $tareas = $this->tareasSinFecha($e)->whereIn('t.maquina_id', $detalle->keys())->orderBy('t.nombre')
+                ->get(['t.id', 't.maquina_id', 't.nombre', 't.instrucciones', 't.frecuencia_dias', 't.frecuencia_detalle', 't.version'])->groupBy('maquina_id');
+            $maquinas->setCollection(collect($maquinas->items())->map(fn ($x) => $detalle[$x->id]));
+        } else {
+            $maquinas = $filtrar($this->maquinasIncompletas($e))->orderByRaw('LENGTH(numero), numero')->paginate(20)->withQueryString();
+        }
+        return view('mantenimiento.datos', compact('vista', 'tipos', 'avance', 'tareas', 'maquinas') + ['editarMant' => true]);
+    }
+
+    // Una tarea: "se hizo por última vez el ..." (la próxima sale de la frecuencia) o "no se sabe: hacerla por primera vez el ...".
+    public function datosTarea(Request $q, int $tarea)
+    {
+        $this->escritura($q); $e = $this->empresa($q);
+        $d = $q->validate(['modo' => 'required|in:ultima,proxima', 'fecha' => ['required', 'date_format:Y-m-d', $q->input('modo') === 'ultima' ? 'before_or_equal:today' : 'after_or_equal:today'], 'version' => 'required|integer'],
+            ['fecha.before_or_equal' => 'La última vez no puede ser una fecha futura.', 'fecha.after_or_equal' => 'La primera vez tiene que ser hoy o más adelante.', 'fecha.required' => 'Elegí la fecha.']);
+        $proxima = DB::transaction(function () use ($q, $e, $tarea, $d) {
+            $t = $this->tareasSinFecha($e)->where('t.id', $tarea)->lockForUpdate()->first(['t.*']);
+            if (!$t) throw ValidationException::withMessages(['fecha' => 'Esta tarea ya tiene fecha o un registro. Recargá la página.']);
+            $this->version($q, $t);
+            if ($d['modo'] === 'ultima') {
+                if (!$t->frecuencia_dias) throw ValidationException::withMessages(['modo' => 'Esta tarea no tiene frecuencia en días: indicá cuándo hacerla por primera vez.']);
+                $proxima = CarbonImmutable::parse($d['fecha'])->addDays($t->frecuencia_dias)->toDateString();
+                $detalle = 'Última vez informada: '.CarbonImmutable::parse($d['fecha'])->format('d/m/Y').'. Próxima: '.CarbonImmutable::parse($proxima)->format('d/m/Y').'.';
+            } else {
+                $proxima = $d['fecha'];
+                $detalle = 'No se sabe cuándo se hizo. Primera vez: '.CarbonImmutable::parse($proxima)->format('d/m/Y').'.';
+            }
+            DB::table('mantenimiento_tareas')->where('id', $t->id)->update(['fecha_inicial' => $proxima, 'version' => $t->version + 1, 'updated_at' => now()]);
+            $this->historial($q, 'tarea', $t->id, 'fecha_completada', $detalle);
+            return $proxima;
+        });
+        $texto = 'Guardado. Próxima: '.CarbonImmutable::parse($proxima)->format('d/m/Y').'.';
+        return $q->expectsJson() ? response()->json(['ok' => true, 'mensaje' => $texto]) : back()->with('success', $texto);
+    }
+
+    // Todas las tareas sin fecha de un equipo: hacerlas por primera vez el mismo día.
+    public function datosTareasEquipo(Request $q, int $maquina)
+    {
+        $this->escritura($q); $e = $this->empresa($q); $this->equipo($q, $maquina);
+        $d = $q->validate(['fecha' => 'required|date_format:Y-m-d|after_or_equal:today'], ['fecha.after_or_equal' => 'La primera vez tiene que ser hoy o más adelante.', 'fecha.required' => 'Elegí la fecha.']);
+        $n = DB::transaction(function () use ($q, $e, $maquina, $d) {
+            $ts = $this->tareasSinFecha($e)->where('t.maquina_id', $maquina)->lockForUpdate()->get(['t.id', 't.version']);
+            foreach ($ts as $t) {
+                DB::table('mantenimiento_tareas')->where('id', $t->id)->update(['fecha_inicial' => $d['fecha'], 'version' => $t->version + 1, 'updated_at' => now()]);
+                $this->historial($q, 'tarea', $t->id, 'fecha_completada', 'No se sabe cuándo se hizo. Primera vez: '.CarbonImmutable::parse($d['fecha'])->format('d/m/Y').' (todas las del equipo).');
+            }
+            return $ts->count();
+        });
+        $texto = $n ? "Guardado: $n ".($n === 1 ? 'tarea' : 'tareas').' para el '.CarbonImmutable::parse($d['fecha'])->format('d/m/Y').'.' : 'Este equipo ya no tenía tareas sin fecha.';
+        return $q->expectsJson() ? response()->json(['ok' => true, 'mensaje' => $texto, 'cantidad' => $n]) : back()->with('success', $texto);
+    }
+
+    // Tipo, serie, modelo, año y horómetro de una máquina. Lo que se deja vacío queda "sin dato".
+    public function datosMaquina(Request $q, int $maquina)
+    {
+        $this->escritura($q); $e = $this->empresa($q);
+        $d = $q->validate([
+            'tipo_maquina_id' => ['nullable', 'integer', Rule::exists('mantenimiento_tipos_maquina', 'id')->where('company_id', $e)],
+            'serie' => 'nullable|string|max:120', 'modelo' => 'nullable|string|max:120',
+            'anio' => 'nullable|integer|between:1900,'.now()->year, 'horometro' => 'nullable|numeric|min:0|max:9999999', 'version' => 'required|integer',
+        ], ['anio.between' => 'El año tiene que estar entre 1900 y '.now()->year.'.']);
+        $version = DB::transaction(function () use ($q, $maquina, $d) {
+            $m = $this->equipo($q, $maquina, true); $this->version($q, $m);
+            $nuevo = ['tipo_maquina_id' => $d['tipo_maquina_id'] ?? null, 'serie' => trim((string) ($d['serie'] ?? '')) ?: null, 'modelo' => trim((string) ($d['modelo'] ?? '')) ?: null, 'anio' => $d['anio'] ?? null, 'horometro' => $d['horometro'] ?? null];
+            $cambios = [];
+            foreach ($nuevo as $k => $v) if ((string) $m->$k !== (string) $v && !(is_numeric($m->$k) && is_numeric($v) && (float) $m->$k === (float) $v)) $cambios[] = $k.': '.($m->$k ?? 'sin dato').' → '.($v ?? 'sin dato');
+            if (!$cambios) return $m->version;
+            $extra = in_array('horometro', array_map(fn ($c) => strstr($c, ':', true), $cambios), true) ? ['horometro_fecha' => $nuevo['horometro'] === null ? null : today()->toDateString()] : [];
+            DB::table('mantenimiento_maquinas')->where('id', $m->id)->update($nuevo + $extra + ['version' => $m->version + 1, 'updated_at' => now()]);
+            $this->historial($q, 'maquina', $m->id, 'datos_completados', implode('; ', $cambios));
+            return $m->version + 1;
+        });
+        return $q->expectsJson() ? response()->json(['ok' => true, 'mensaje' => 'Guardado.', 'version' => $version]) : back()->with('success', 'Datos de la máquina guardados.');
     }
 }

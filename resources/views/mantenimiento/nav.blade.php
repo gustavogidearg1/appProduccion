@@ -9,6 +9,7 @@
     ];
     if ($editarMant ?? $editar ?? false) {
         $navMant[] = ['Operadores', 'mantenimiento.operadores', ['mantenimiento.operadores*'], 'btn-outline-secondary'];
+        $navMant[] = ['Datos faltantes', 'mantenimiento.datos', ['mantenimiento.datos*'], 'btn-outline-secondary'];
         $navMant[] = ['Configuración', 'mantenimiento.config', ['mantenimiento.config*'], 'btn-outline-secondary'];
     }
     $navActual = collect($navMant)->first(fn ($n) => request()->routeIs(...$n[2]));

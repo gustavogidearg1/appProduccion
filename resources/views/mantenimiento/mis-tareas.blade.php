@@ -118,8 +118,8 @@
     @if($sinFecha)
         <div class="alert alert-secondary mt-3 mb-0">
             <strong>{{ $sinFecha }} {{ $sinFecha === 1 ? 'preventivo' : 'preventivos' }} sin fecha:</strong> {{ $sinFecha === 1 ? 'no tiene' : 'no tienen' }} registro ni fecha inicial, así que no se sabe cuándo {{ $sinFecha === 1 ? 'toca' : 'tocan' }}.
-            Cargá cuándo se hizo por última vez desde
-            <a href="{{ route('mantenimiento.index', ['situacion' => 'sin_registro']) }}">Preventivo y máquinas</a>.
+            Cargá cuándo se hizo por última vez en
+            <a href="{{ route('mantenimiento.datos') }}">Datos faltantes</a>.
         </div>
     @endif
 </section>
