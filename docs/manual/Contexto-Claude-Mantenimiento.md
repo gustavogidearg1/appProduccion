@@ -35,6 +35,8 @@ Por qué se pide así:
 | Configuración (checklists, puntos, publicar) | https://produccion.comofrasrl.com.ar/mantenimiento/configuracion |
 | Ficha de una máquina | Preventivo y máquinas › la máquina (por ejemplo, /mantenimiento/maquinas/11) |
 | Operadores habilitados | Panel de mantenimiento › Operadores (solo supervisor) |
+| Órdenes de trabajo | https://produccion.comofrasrl.com.ar/mantenimiento/ordenes (Hallazgos y órdenes) |
+| Informe de una orden | /mantenimiento/ordenes/{número}/informe (por ejemplo, /mantenimiento/ordenes/453/informe) |
 
 En el menú lateral hay dos entradas: **Control de equipos** (para todos) y **Panel de mantenimiento**, el módulo completo. Dentro del Panel están: Preventivo y máquinas, Controles, Calendario, Hallazgos y órdenes, Registrar hallazgo, Operadores y Configuración. Las dos últimas son solo para el supervisor.
 
@@ -98,6 +100,86 @@ Desde "Mis controles de hoy" › **Avisar una falla**:
 Se crea una orden para Mantenimiento: prioridad **alta** si se pidió que no se use, **media** si no.
 
 El equipo queda frenado directamente solo si lo pide un operador registrado o el supervisor. Si no, el pedido queda en la orden para que lo decida Mantenimiento.
+
+## Orden de trabajo (OT)
+
+**Dónde:** Panel de mantenimiento › **Hallazgos y órdenes** (https://produccion.comofrasrl.com.ar/mantenimiento/ordenes) › tocar la orden. También se llega desde el aviso "Se creó la orden OT-xx" que aparece al firmar un control con Mal.
+
+**Cómo nace una orden:**
+- Sola, cuando un control se firma con algún punto en Mal: correctiva, prioridad alta.
+- Sola, con "Avisar una falla": correctiva, prioridad alta si se pidió no usar el equipo, media si no.
+- A mano, en Panel › **Registrar hallazgo**: se elige el equipo (o "General de planta"), el título, la descripción, el **tipo de trabajo** (correctiva, preventiva o mejora), la prioridad y, si se quiere, un responsable y una fecha de compromiso.
+
+**Qué muestra la orden, de arriba hacia abajo:**
+1. Resumen: estado, tipo, prioridad, equipo, quién la registró, el responsable y las fechas. Arriba a la derecha está el botón **"Informe para imprimir"**.
+2. Tres indicadores: **parada del equipo** (horas), **horas-hombre** (suma de las intervenciones) y **repuestos** (cantidad de ítems).
+3. **Parada del equipo**: se toca "Indicar si el equipo quedó parado", se elige Sí o No, se pone "Desde" y, si ya volvió a funcionar, "Hasta", y se toca Guardar parada.
+   - Si el operador frenó el equipo desde el celular, la orden ya nace con la parada iniciada en ese momento.
+   - No se aceptan fechas futuras ni un fin anterior al inicio.
+4. **Repuestos usados**: repuesto, código (opcional), cantidad y unidad (unidad, juego, metro, kg o litro) › Agregar repuesto. Uno cargado por error se quita con "Quitar" y un motivo: queda tachado en el historial, no se borra.
+5. **Registrar seguimiento**, eligiendo la acción:
+   - **Iniciar trabajo**: cuando el técnico empieza.
+   - **Agregar nota**: avances, con las **horas-hombre** de esa intervención. Si trabajaron 2 personas 3 horas, son 6.
+   - **Trabajo realizado · cerrar y enviar a liberación**. Pide:
+     - cómo se solucionó (obligatorio);
+     - la **causa de la falla** (obligatoria);
+     - qué la provocó (opcional);
+     - qué hacer para que no se repita (opcional);
+     - cuándo volvió a funcionar el equipo, si figuraba parado.
+   - Asignar responsable o compromiso, y anular (solo el supervisor).
+6. **Prueba de funcionamiento y liberación**: el supervisor describe la prueba y elige:
+   - "Prueba satisfactoria · liberar";
+   - "Prueba no satisfactoria · volver a reparación": la orden vuelve a "en proceso".
+7. Fotos (estado inicial y reparación terminada) e **historial** de todo lo hecho.
+
+**Causas para elegir:**
+- Desgaste normal por uso.
+- Falta de mantenimiento o lubricación.
+- Mal uso u operación incorrecta.
+- Rotura o golpe.
+- Falla eléctrica o electrónica.
+- Falla hidráulica o neumática.
+- Desajuste o falta de calibración.
+- Defecto de fabricación o de un repuesto.
+- Causa externa (energía, clima, terceros).
+- **Sin determinar**: se usa cuando no se sabe, para no inventar una causa.
+
+**Quién puede hacer qué:**
+- Parada, repuestos, horas, notas, iniciar y cerrar: el supervisor (sector Mantenimiento o Administrador) o el **responsable** asignado a la orden.
+- Asignar, anular, editar, liberar y reabrir: solo el supervisor.
+- Una orden liberada o anulada ya no admite cambios. Para corregirla, el supervisor la reabre.
+
+**Importante:** liberar la orden no habilita el equipo. Si estaba frenado, el supervisor lo rehabilita aparte, en la ficha de la máquina ("Rehabilitar (reparado)"); la orden lo recuerda con un aviso rojo.
+
+**Informe de la orden**: es una hoja para imprimir o guardar en PDF. Incluye:
+- equipo, tipo, estado, fechas, parada y horas-hombre;
+- la falla informada;
+- la causa, la solución y la acción para que no se repita;
+- la prueba y la liberación;
+- los repuestos (los quitados aparecen tachados, con su motivo);
+- el historial completo.
+
+Las órdenes anteriores a esta mejora muestran "sin dato" en tipo, parada y causa.
+
+### Ejemplo completo: el autoelevador pierde aceite
+
+1. **07:10 · El operador**, en el control diario, marca Mal en "Fugas", elige "Pierde aceite" y tilda "No usar el equipo". Firma.
+   - La app crea la OT correctiva de prioridad alta, con la parada iniciada a las 07:10, y deja el equipo frenado.
+2. **08:00 · El supervisor** abre la orden desde Hallazgos y órdenes. Con "Registrar seguimiento › Asignar responsable" asigna a un técnico y pone el compromiso para hoy.
+3. **08:30 · El técnico** abre la orden y elige "Iniciar trabajo" con el detalle "Se desarma el cilindro de elevación".
+4. **El técnico carga los repuestos:**
+   - "Retén hidráulico 40 mm", código RH-40, 2 unidades;
+   - "Aceite hidráulico ISO 68", 4,5 litros.
+5. **11:30 · El técnico cierra** con "Trabajo realizado · cerrar":
+   - solución: "Se cambió el retén del cilindro y se repuso aceite";
+   - causa: Desgaste normal por uso;
+   - qué la provocó: "Retén endurecido por uso";
+   - para que no se repita: "Revisar retenes en el preventivo de 500 h";
+   - el equipo volvió a funcionar: 11:30;
+   - horas-hombre: 3 (más 1,5 de una nota anterior).
+   - La orden queda "finalizada · pendiente de liberación". La parada da 4,3 h.
+6. **11:45 · El supervisor** prueba el equipo bajo carga y libera la orden con "Sin pérdidas tras 30 minutos bajo carga". Después va a la ficha del autoelevador y elige **Rehabilitar (reparado)** con su motivo.
+7. **Para la auditoría**, se abre "Informe para imprimir" y queda todo en una hoja: falla, parada, causa, solución, repuestos, horas y firmas de cada paso.
 
 ## Operadores habilitados (autoelevador)
 
@@ -187,6 +269,7 @@ Cada alerta lleva a la pantalla donde se resuelve.
 - Hay cargados 10 tipos de máquina con 124 máquinas asignadas, 9 tipos de registro y 9 checklists.
 - **Todos los checklists siguen en borrador**, incluido "Control diario de autoelevador". Por eso todavía no aparecen controles para completar.
 - El autoelevador 1300 ya tiene su QR generado.
+- La **orden de trabajo completa** está en Producción desde el 27/12/2026. Incluye tipo, parada, repuestos, horas-hombre, causa obligatoria al cerrar e informe para imprimir.
 
 Próximos pasos:
 1. Publicar el checklist del autoelevador.
@@ -198,7 +281,7 @@ Próximos pasos:
 7. Explicar a los operadores.
 
 **Próximas fases:**
-- Fase 2: "Mis tareas", habilitación por tipo de máquina, órdenes con parada, causa, horas y repuestos, y completar datos faltantes.
+- Fase 2: la orden de trabajo completa ya está hecha. Faltan "Mis tareas", la habilitación por tipo de máquina y completar los datos faltantes.
 - Fase 3: repuestos y stock, y cronograma mensual tipo calendario.
 - Fase 4: indicadores, ayuda y manual.
 
@@ -215,4 +298,10 @@ El QR y el tablero de alertas se adelantaron y ya están hechos.
 - **¿Por qué no hay "Todo OK"?** Porque cada punto se tiene que mirar de verdad; eso es lo que hace válido el registro.
 - **¿Quién puede rehabilitar un equipo frenado?** El supervisor (sector Mantenimiento o Administrador), con un motivo.
 - **¿Cómo agrego o cambio un punto del checklist?** Configuración › abrir el checklist › Nuevo punto o Editar, y después "Publicar como vigente".
+- **No me deja cerrar la orden.** Falta elegir la causa (si no se sabe, va "Sin determinar") o, si el equipo figuraba parado, falta indicar cuándo volvió a funcionar.
+- **Cargué mal un repuesto.** Tocá "Quitar" en ese repuesto y escribí el motivo. Queda tachado en el historial y se carga de nuevo bien.
+- **No veo los botones de parada ni de repuestos en la orden.** La orden está liberada o anulada, o no sos el supervisor ni el responsable de la orden.
+- **Liberé la orden pero el equipo sigue frenado.** Es así a propósito: el supervisor lo rehabilita en la ficha de la máquina con "Rehabilitar (reparado)".
+- **¿Cómo cuento las horas-hombre?** Personas por horas trabajadas en cada intervención: 2 personas durante 3 horas son 6.
+- **¿Dónde saco el informe de una orden?** Abrí la orden y tocá "Informe para imprimir", arriba a la derecha. Desde ahí se imprime o se guarda en PDF.
 - **¿Puedo usar el usuario de un compañero?** No. La firma es personal, y un usuario compartido invalida el registro.

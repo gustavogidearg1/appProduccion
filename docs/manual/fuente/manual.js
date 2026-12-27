@@ -117,7 +117,7 @@ c.push(
   new Paragraph({ spacing: { after: 600 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: VERDE, space: 8 } }, children: [new TextRun({ text: 'Cómo está armada la aplicación de producción de Comofra, por qué se hizo cada parte y dónde está el código importante.', size: 24, color: GRIS })] }),
   P('**Para quién es:** para Gustavo (responsable del sistema) y para cualquier desarrollador que se sume al proyecto.'),
   P('**Cómo leerlo:** cada capítulo empieza por el **para qué** (lo que ve el usuario en planta, ventas o calidad) y después muestra el **cómo** (archivos, tablas y fragmentos de código). No hace falta leerlo de corrido: los capítulos 1 a 4 dan el mapa general y el 5 se puede consultar módulo por módulo.'),
-  P('**Versión:** diciembre 2026 · último commit documentado: `7e99162` (Mantenimiento fase 1 con control desde el celular, QR y alertas).'),
+  P('**Versión:** diciembre 2026 · último commit documentado: `088d78a` (Mantenimiento: orden de trabajo completa).'),
   P('**Producción:** https://produccion.comofrasrl.com.ar · **Repositorio:** GitHub, rama `main`.'),
 );
 
@@ -175,7 +175,7 @@ c.push(
 │  ├─ Models/             ← una clase por tabla (29 modelos: PlanProduccion, UnidadProduccion…)
 │  ├─ Services/           ← reglas del negocio reutilizables (12 servicios: EstimadorEntrega…)
 │  └─ Console/Commands/   ← comandos artisan (ImportarPiezas, SincronizarImagenesPiezas)
-├─ database/migrations/   ← historial de cambios de estructura de tablas (43 migraciones)
+├─ database/migrations/   ← historial de cambios de estructura de tablas (46 migraciones)
 ├─ resources/views/       ← pantallas Blade, una carpeta por módulo (produccion, calidad, ventas…)
 ├─ routes/
 │  ├─ web.php             ← casi todas las URLs de la app
@@ -498,10 +498,10 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
         ->where('cod', '[0-9]{1,30}')->name('referencia');
 });`, 'routes/piezas.php'),
 
-  H2('5.8 Mantenimiento (fase 1, ISO 9001)'),
+  H2('5.8 Mantenimiento (ISO 9001)'),
   ...PARAQUE([
     'Que el mantenimiento **se llene de verdad**: el operador hace el control del equipo antes de usarlo, desde el celular y al pie de la máquina; si algo está mal, Mantenimiento se entera en el momento y un responsable decide si el equipo se puede usar. Todo queda firmado y con historial, como pide ISO 9001 (7.1.3 Infraestructura y 7.5 Información documentada).',
-    'El proyecto completo tiene 4 fases. La fase 1 (control diario, operadores habilitados, configuración con revisiones) está instalada en Producción; además se adelantaron de las fases siguientes el **QR por equipo** y el **tablero de alertas**.',
+    'El proyecto completo tiene 4 fases. La fase 1 (control diario, operadores habilitados, configuración con revisiones) está instalada en Producción; además se adelantaron de las fases siguientes el **QR por equipo** y el **tablero de alertas**. De la fase 2 ya está hecha la **orden de trabajo completa**.',
   ]),
   P('**Archivos:** `routes/mantenimiento.php`; controladores `MantenimientoController` (panel, máquinas, órdenes, alertas), `MantenimientoControlController` (controles, celular, QR, avisos, corrección, informe), `MantenimientoConfigController` (tipos, checklists, puntos, revisiones), `MantenimientoOperadorController`; trait `Concerns/AccesoMantenimiento`; servicios `ChecklistMantenimiento` y `EstadoMantenimiento`; vistas en `resources/views/mantenimiento` (el celular usa el layout propio `layouts/movil.blade.php`).'),
   H3('Modelo de datos'),
@@ -511,7 +511,8 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
     ['`mantenimiento_checklists`, `mantenimiento_checklist_revisiones`', 'Checklist asignado a máquina o tipo; cada revisión (borrador / vigente / obsoleta) guarda sus puntos en JSON'],
     ['`mantenimiento_ejecuciones`, `mantenimiento_ejecucion_respuestas`', 'Cada control (borrador, completa, anulada), con la revisión usada, la firma y `corrige_id` si es una corrección'],
     ['`mantenimiento_decisiones`', 'Decisiones del supervisor sobre el uso del equipo, con motivo'],
-    ['`mantenimiento_ordenes`, `mantenimiento_movimientos`, `mantenimiento_fotos`', 'Órdenes de trabajo (hallazgos), su historial y fotos'],
+    ['`mantenimiento_ordenes`, `mantenimiento_movimientos`, `mantenimiento_fotos`', 'Órdenes de trabajo (hallazgos), con tipo, parada, causa y solución; su historial y fotos'],
+    ['`mantenimiento_orden_repuestos`', 'Repuestos usados en cada orden; los quitados quedan marcados con motivo, no se borran'],
     ['`mantenimiento_operadores`', 'Habilitación y vencimientos de cada operador'],
     ['`mantenimiento_historial`', 'Quién cambió qué y cuándo (auditoría)'],
   ], [3800, 5226]),
@@ -552,6 +553,29 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   B('**Sesión:** si el servidor responde 419 pide un token nuevo a `/mantenimiento/controles/token` y reintenta; con 401 muestra "sesión cerrada". Sin red, reintenta cada 20 segundos.'),
   B('**Firma:** necesita conexión, para que la fecha y hora sean las del servidor. El botón dice "Firmá cuando vuelva la señal".'),
   OJO('Al firmar con algún punto en Mal se crea una **orden correctiva de prioridad alta** y se avisa por correo. Si el operador tildó "No usar el equipo", la máquina queda frenada hasta que el supervisor decida (Se puede usar / Va a reparación / Rehabilitar), siempre con motivo.'),
+  H3('Orden de trabajo completa (fase 2)'),
+  ...PARAQUE('Que cada orden deje el registro que pide una auditoría: cuánto tiempo estuvo parado el equipo, qué repuestos se usaron, cuántas horas-hombre llevó, **por qué falló** y qué se hace para que no se repita. Todo sale en un informe imprimible.'),
+  P('**Archivos:** migración `2026_12_28_100000_mantenimiento_ordenes_completas`; `MantenimientoController` (`orden`, `ordenParada`, `ordenRepuesto`, `ordenRepuestoQuitar`, `ordenActualizar`, `ordenInforme`); vistas `orden.blade.php`, `orden-informe.blade.php` y `orden-form.blade.php`; paquete del hosting `docs/hosting/mantenimiento-ordenes-completas/`.'),
+  TABLA(['Campo nuevo de la orden', 'Para qué'], [
+    ['`tipo`', 'correctiva, preventiva o mejora; las órdenes creadas por controles y avisos son correctivas'],
+    ['`equipo_parado`, `parada_inicio`, `parada_fin`', 'Parada del equipo; con eso se calculan las horas de parada'],
+    ['`causa_categoria`, `causa_detalle`', 'Causa de la falla (lista fija, con "Sin determinar") y qué la provocó'],
+    ['`solucion`, `accion_preventiva`', 'Cómo se solucionó y qué hacer para que no se repita'],
+  ], [3800, 5226]),
+  P('Las horas-hombre no tienen columna nueva: son la suma de `mantenimiento_movimientos.horas` de las intervenciones. Las órdenes viejas quedan con estos campos en NULL y la pantalla muestra "sin dato".'),
+  ...IMAGEN('mant-orden', 1084, 1110, 'Figura 9. Orden de trabajo finalizada: indicadores, parada, repuestos y causa (datos de prueba).', 480),
+  B('**Rutas nuevas:** `ordenes.parada`, `ordenes.repuestos`, `ordenes.repuestos.quitar` y `ordenes.informe` (`/mantenimiento/ordenes/{id}/informe`).'),
+  B('**Quién trabaja la orden:** `ordenParaTrabajar()` deja pasar al supervisor o al responsable de la orden; con la orden liberada o anulada rechaza el cambio.'),
+  B('**Parada automática:** si el operador frena el equipo (control con Mal o aviso), `MantenimientoControlController` crea la orden con `equipo_parado = 1` y `parada_inicio = now()`.'),
+  B('**Cerrar (finalizar):** exige solución y causa; si el equipo figura parado sin fin, también exige `parada_fin`. No se aceptan fechas futuras ni un fin anterior al inicio.'),
+  ...CODE(
+`public static function horasParada($o): ?float
+{
+    if (!$o->equipo_parado || !$o->parada_inicio) return null;
+    $fin = $o->parada_fin ? CarbonImmutable::parse($o->parada_fin) : CarbonImmutable::now(); // abierta
+    return round(max(0, CarbonImmutable::parse($o->parada_inicio)->diffInMinutes($fin, false)) / 60, 1);
+}`, 'app/Http/Controllers/MantenimientoController.php'),
+  OJO('Las listas de tipos, causas y unidades (`TIPOS_ORDEN`, `CAUSAS`, `UNIDADES`) son constantes del controlador y no un archivo de `config/`: el hosting puede tener la configuración en caché, y un archivo nuevo de config no se leería sin correr `artisan config:clear`, que allí no se puede ejecutar.'),
   H3('QR por equipo'),
   P('Cualquier máquina puede tener QR. `qrGenerar` crea un token aleatorio de 40 caracteres (`Str::random(40)`), `qrEtiquetas` dibuja la etiqueta en SVG con la librería endroid/qr-code y `qrQuitar` lo invalida. La ruta `/mantenimiento/qr/{token}` abre el control del equipo; si no puede (checklist sin publicar, equipo frenado o inactivo, varios controles) redirige con un aviso que explica el motivo.'),
   H3('Corregir, informe y alertas'),
@@ -606,10 +630,10 @@ test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron`),
     ['`CalidadCargaRapidaTest`, `HallazgosCalidadTest`', 'Autocontrol y hallazgos'],
     ['`TableroPlanesPorEtapaTest`', 'Tablero y detalle de UE'],
     ['`PlanificacionMultipleTest`, `PlanificacionSemanalTest`', 'Planificación'],
-    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas y permisos por sector'],
+    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector y orden de trabajo completa (parada, repuestos, causa e informe)'],
     ['`ColorVentaTest`, `PiezasCatalogoTest`', 'Ventas y catálogo de piezas'],
   ], [4000, 5026]),
-  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado (27/12/2026): 129 pruebas correctas, 21 fallas conocidas.'),
+  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado (27/12/2026): 130 pruebas correctas, 21 fallas conocidas.'),
 );
 
 // ===== 7. Cómo trabajamos =====
@@ -659,6 +683,7 @@ const hist = [
   ['26/12/2026', 'Mantenimiento fase 1 rehecho: tipos y checklists configurables con revisiones, control diario firmado, operadores habilitados (`f6cdae9`)'],
   ['27/12/2026', 'Control de equipos desde el celular, puntos como en Calidad, QR por equipo, alertas, corregir con motivo e informe (`fe82405`)'],
   ['27/12/2026', 'Aviso cuando el QR no puede abrir un control y botones de Mantenimiento contraídos en el celular (`c4c3dd9`, `7e99162`)'],
+  ['27/12/2026', 'Orden de trabajo completa: tipo, parada, repuestos, horas-hombre, causa obligatoria al cerrar e informe imprimible (`088d78a`)'],
 ];
 c.push(
   H1('8. Historial de cambios'),
