@@ -1,0 +1,37 @@
+﻿PAQUETE: MANTENIMIENTO - CRONOGRAMA MENSUAL
+
+QUÉ CAMBIA
+- Pantalla nueva "Cronograma" (/mantenimiento/cronograma), botón en las secciones de Mantenimiento
+  (antes de "Calendario"). Grilla del mes: equipos en filas y días en columnas.
+  * Preventivos hechos, pendientes, vencidos y previstos (según la frecuencia), compromisos de órdenes,
+    días con el equipo parado, fines de semana y días no laborables (de Plazos y calendario).
+  * Columna "Atras." con los preventivos vencidos de meses anteriores. Fila "Pendientes por día" abajo.
+  * El supervisor (sector Mantenimiento o Administrador) toca un preventivo pendiente o vencido, o en la PC
+    lo arrastra a otro día, y elige la nueva fecha con un motivo. Queda en el historial.
+    Cambia solo la próxima vez: cuando se registra hecho, la siguiente vuelve a salir de la frecuencia.
+- La ficha de la máquina muestra "(reprogramada en el cronograma)" cuando corresponde.
+
+HAY SQL: agrega una columna (mantenimiento_tareas.fecha_programada). No borra ni cambia datos.
+No hay clases nuevas (no hace falta autoload).
+Incluye MantenimientoController.php, MantenimientoConfigController.php, routes/mantenimiento.php y
+nav.blade.php completos: reemplazan a los de los paquetes indicadores y datos-faltantes (ya instalados).
+
+ORDEN (importante: primero el SQL, después los archivos)
+1. phpMyAdmin > base comofras_appprod_verif > pestaña SQL > pegar 01-estructura-cronograma.sql > Continuar.
+   El control final tiene que dar: columna 1, reprogramadas 0, ordenes_completas_instalada 1, migracion 1.
+   Si da error: copiar el renglón "#número - mensaje" y avisar. No seguir con el paso 2.
+2. Copia de seguridad de los archivos de la lista de abajo.
+3. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+4. Verificar: Panel de mantenimiento > botón "Cronograma". Se ve el mes actual.
+   Tocar un preventivo pendiente: se abre "Cambiar fecha del preventivo".
+   Si la dirección da "404", la caché de rutas está vieja: vaciarla desde el panel o avisar.
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/MantenimientoController.php
+  app/Http/Controllers/MantenimientoConfigController.php
+  app/Services/EstadoMantenimiento.php
+  routes/mantenimiento.php
+  database/migrations/2026_12_29_100000_mantenimiento_cronograma.php   (nuevo, para que el registro de migraciones coincida)
+  resources/views/mantenimiento/cronograma.blade.php                  (nuevo)
+  resources/views/mantenimiento/nav.blade.php
+  resources/views/mantenimiento/maquina.blade.php

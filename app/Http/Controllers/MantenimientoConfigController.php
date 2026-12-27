@@ -294,7 +294,7 @@ class MantenimientoConfigController extends Controller
     private function tareasSinFecha(int $e)
     {
         return DB::table('mantenimiento_tareas as t')->join('mantenimiento_maquinas as m', 'm.id', '=', 't.maquina_id')
-            ->where('m.company_id', $e)->where('m.estado', 'activa')->where('t.activa', true)->whereNull('t.fecha_inicial')
+            ->where('m.company_id', $e)->where('m.estado', 'activa')->where('t.activa', true)->whereNull('t.fecha_inicial')->whereNull('t.fecha_programada')
             ->whereNotExists(fn ($s) => $s->from('mantenimiento_registros as r')->whereColumn('r.tarea_id', 't.id')->whereNull('r.anulado_en'));
     }
 

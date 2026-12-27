@@ -74,7 +74,7 @@ class MantenimientoController extends Controller
             ->leftJoinSub($ultimas,'r',fn ($j) => $j->on('r.tarea_id','=','t.id'))
             ->where('m.company_id', $this->empresa($q))->where('m.estado','activa')->where('t.activa',true)
             ->select('t.*','m.numero','m.nombre as maquina_nombre','m.marca','m.sector','m.grado','r.ultima')->get()
-            ->map(function ($t) { $t->prevision = Estado::calcular($t->ultima, $t->frecuencia_dias, $t->fecha_inicial); return $t; });
+            ->map(function ($t) { $t->prevision = Estado::calcular($t->ultima, $t->frecuencia_dias, $t->fecha_inicial, null, $t->fecha_programada ?? null); return $t; });
     }
     public function index(Request $q)
     {
@@ -145,7 +145,7 @@ class MantenimientoController extends Controller
         $m=$this->equipo($q,$id); $editar=$this->puedeEditar($q); $etiquetas=Estado::ETIQUETAS;
         $tareas=DB::table('mantenimiento_tareas')->where('maquina_id',$id)->orderBy('id')->get();
         $registros=DB::table('mantenimiento_registros as r')->join('mantenimiento_tareas as t','t.id','=','r.tarea_id')->where('t.maquina_id',$id)->select('r.*','t.nombre as tarea_nombre')->orderByDesc('r.fecha')->orderByDesc('r.id')->get();
-        foreach ($tareas as $t) { $ultima=$registros->where('tarea_id',$t->id)->whereNull('anulado_en')->max('fecha'); $t->prevision=Estado::calcular($ultima,$t->frecuencia_dias,$t->fecha_inicial); }
+        foreach ($tareas as $t) { $ultima=$registros->where('tarea_id',$t->id)->whereNull('anulado_en')->max('fecha'); $t->prevision=Estado::calcular($ultima,$t->frecuencia_dias,$t->fecha_inicial,null,$t->fecha_programada ?? null); }
         $tiposMaquina=DB::table('mantenimiento_tipos_maquina')->where('company_id',$m->company_id)->where('activo',true)->orderBy('nombre')->get(['id','nombre']);
         $tipoMaquina=$tiposMaquina->firstWhere('id',$m->tipo_maquina_id);
         $documentos=DB::table('mantenimiento_maquina_documentos')->where('maquina_id',$id)->orderByRaw('anulado_en is null desc')->orderBy('titulo')->get();
@@ -173,7 +173,8 @@ class MantenimientoController extends Controller
         DB::transaction(function () use ($q,$id,$tarea,$d) {
             $t=DB::table('mantenimiento_tareas')->where('id',$tarea)->where('maquina_id',$id)->lockForUpdate()->first(); abort_unless($t && $t->activa,404); $this->version($q,$t);
             DB::table('mantenimiento_registros')->insert($d+['tarea_id'=>$tarea,'autor_id'=>$q->user()->id,'autor_nombre'=>$q->user()->name,'created_at'=>now(),'updated_at'=>now()]);
-            DB::table('mantenimiento_tareas')->where('id',$tarea)->update(['version'=>$t->version+1,'updated_at'=>now()]);
+            // Al registrarlo, la reprogramación manual deja de aplicar: la próxima sale del registro y la frecuencia.
+            DB::table('mantenimiento_tareas')->where('id',$tarea)->update(['version'=>$t->version+1,'fecha_programada'=>null,'updated_at'=>now()]);
         });
         // Si durante el preventivo apareció una falla, se sigue directo a registrar la orden de ese equipo.
         if ($q->boolean('falla')) {
@@ -309,6 +310,78 @@ class MantenimientoController extends Controller
             'causas' => $causas, 'porEquipo' => $porEquipo, 'hhOrdenes' => round($hhOrdenes, 1), 'hhPreventivos' => round($hhPreventivos, 1),
             'repuestos' => $repuestos, 'controles' => $controles, 'frenados' => $frenados, 'editarMant' => $this->puedeEditar($q),
         ]);
+    }
+    // Cronograma mensual: equipos en filas, días en columnas. Preventivos hechos, pendientes y previstos,
+    // compromisos de órdenes y días con el equipo parado.
+    public function cronograma(Request $q)
+    {
+        $e = $this->empresa($q);
+        $q->validate(['mes' => 'nullable|date_format:Y-m', 'tipo' => 'nullable|string|max:20', 'buscar' => 'nullable|string|max:100']);
+        $mes = CarbonImmutable::parse(($q->input('mes') ?: today()->format('Y-m')).'-01');
+        $ini = $mes->toDateString(); $fin = $mes->endOfMonth()->toDateString(); $hoy = today()->toDateString();
+        $dias = collect(range(1, $mes->daysInMonth))->map(fn ($d) => $mes->setDay($d));
+        $noLaborables = [];
+        foreach (DB::table('calendario_no_laboral')->where('activo', true)->where('desde', '<=', $fin)->where('hasta', '>=', $ini)->get() as $c)
+            for ($d = CarbonImmutable::parse(max($c->desde, $ini)); $d->toDateString() <= min($c->hasta, $fin); $d = $d->addDay()) $noLaborables[$d->toDateString()] = $c->motivo;
+
+        $celdas = []; $atrasados = []; // [maquina_id][fecha][] = item
+        $agregar = function ($m, $f, $item) use (&$celdas) { $celdas[$m][$f][] = $item; };
+        $tareas = $this->tareas($q)->keyBy('id');
+        foreach ($tareas as $t) {
+            $f = $t->prevision['fecha'];
+            if (!$f) continue;
+            $base = ['tipo' => 'prev', 'id' => $t->id, 'nombre' => $t->nombre, 'version' => $t->version, 'fecha' => $f, 'reprogramada' => (bool) ($t->fecha_programada ?? null)];
+            if ($f >= $ini && $f <= $fin) $agregar($t->maquina_id, $f, $base + ['estado' => $t->prevision['estado'], 'mover' => true]);
+            elseif ($f < $ini && $t->prevision['estado'] === 'vencida' && $fin >= $hoy) $atrasados[$t->maquina_id][] = $base + ['estado' => 'vencida', 'mover' => true];
+            // Las vueltas siguientes dentro del mes, según la frecuencia (previstas, no se mueven). Si está atrasado no se proyecta:
+            // la próxima depende de cuándo se haga.
+            if ($t->frecuencia_dias && $t->prevision['estado'] !== 'vencida') for ($p = CarbonImmutable::parse($f)->addDays($t->frecuencia_dias); $p->toDateString() <= $fin; $p = $p->addDays($t->frecuencia_dias))
+                if ($p->toDateString() >= $ini) $agregar($t->maquina_id, $p->toDateString(), ['tipo' => 'prev', 'id' => $t->id, 'nombre' => $t->nombre, 'estado' => 'prevista', 'mover' => false]);
+        }
+        $hechos = DB::table('mantenimiento_registros as r')->join('mantenimiento_tareas as t', 't.id', '=', 'r.tarea_id')->join('mantenimiento_maquinas as m', 'm.id', '=', 't.maquina_id')
+            ->where('m.company_id', $e)->whereNull('r.anulado_en')->whereBetween('r.fecha', [$ini, $fin])->get(['r.fecha', 'r.autor_nombre', 't.id', 't.nombre', 't.maquina_id']);
+        foreach ($hechos as $r) $agregar($r->maquina_id, $r->fecha, ['tipo' => 'prev', 'id' => $r->id, 'nombre' => $r->nombre, 'estado' => 'hecha', 'mover' => false, 'quien' => $r->autor_nombre]);
+        $ordenes = DB::table('mantenimiento_ordenes')->where('company_id', $e)->whereIn('estado', ['pendiente', 'en_proceso'])->whereBetween('fecha_compromiso', [$ini, $fin])->get(['id', 'titulo', 'maquina_id', 'fecha_compromiso', 'prioridad']);
+        foreach ($ordenes as $o) $agregar($o->maquina_id ?? 0, $o->fecha_compromiso, ['tipo' => 'orden', 'id' => $o->id, 'nombre' => $o->titulo, 'estado' => $o->fecha_compromiso < $hoy ? 'vencida' : $o->prioridad, 'mover' => false]);
+        $paradas = [];
+        foreach (DB::table('mantenimiento_ordenes')->where('company_id', $e)->where('equipo_parado', true)->whereNotNull('parada_inicio')->where('estado', '!=', 'anulada')
+            ->where('parada_inicio', '<=', $fin.' 23:59:59')->where(fn ($b) => $b->whereNull('parada_fin')->orWhere('parada_fin', '>=', $ini))->get(['maquina_id', 'parada_inicio', 'parada_fin']) as $o) {
+            $hasta = min($o->parada_fin ? substr($o->parada_fin, 0, 10) : $hoy, $fin);
+            for ($d = CarbonImmutable::parse(max(substr($o->parada_inicio, 0, 10), $ini)); $d->toDateString() <= $hasta; $d = $d->addDay()) $paradas[$o->maquina_id ?? 0][$d->toDateString()] = true;
+        }
+
+        $tipos = DB::table('mantenimiento_tipos_maquina')->where('company_id', $e)->where('activo', true)->orderBy('nombre')->get(['id', 'nombre']);
+        $conActividad = array_keys($celdas + $atrasados + $paradas);
+        $maquinas = DB::table('mantenimiento_maquinas')->where('company_id', $e)->where('estado', 'activa')->whereIn('id', $conActividad)
+            ->when($q->input('tipo') === 'sin', fn ($b) => $b->whereNull('tipo_maquina_id'))
+            ->when($q->filled('tipo') && $q->input('tipo') !== 'sin', fn ($b) => $b->where('tipo_maquina_id', (int) $q->input('tipo')))
+            ->when($q->filled('buscar'), fn ($b) => $b->where(fn ($w) => $w->where('numero', 'like', '%'.trim($q->input('buscar')).'%')->orWhere('nombre', 'like', '%'.trim($q->input('buscar')).'%')))
+            ->orderByRaw('LENGTH(numero), numero')->get(['id', 'numero', 'nombre', 'bloqueo']);
+        if (in_array(0, $conActividad, true) && !$q->filled('tipo') && !$q->filled('buscar')) $maquinas->push((object) ['id' => 0, 'numero' => '', 'nombre' => 'General de planta', 'bloqueo' => null]);
+        // Carga por día: preventivos pendientes y órdenes con compromiso, de los equipos que se muestran.
+        $carga = [];
+        foreach ($maquinas as $m) foreach ($celdas[$m->id] ?? [] as $f => $items) { $n = collect($items)->whereNotIn('estado', ['hecha', 'prevista'])->count(); if ($n) $carga[$f] = ($carga[$f] ?? 0) + $n; }
+        return view('mantenimiento.cronograma', compact('mes', 'dias', 'noLaborables', 'celdas', 'atrasados', 'paradas', 'maquinas', 'tipos', 'carga', 'hoy') + ['editar' => $this->puedeEditar($q), 'editarMant' => $this->puedeEditar($q)]);
+    }
+
+    // Reprogramar la próxima vez de un preventivo, con motivo. Queda en el historial.
+    public function tareaMover(Request $q, int $tarea)
+    {
+        $this->escritura($q); $e = $this->empresa($q);
+        $d = $q->validate(['fecha' => 'required|date_format:Y-m-d|after_or_equal:today', 'motivo' => 'required|string|min:5|max:1000', 'version' => 'required|integer', 'mes' => 'nullable|date_format:Y-m'],
+            ['fecha.after_or_equal' => 'La nueva fecha tiene que ser hoy o más adelante.', 'motivo.required' => 'Escribí el motivo del cambio.', 'motivo.min' => 'El motivo tiene que tener al menos 5 letras.']);
+        $texto = DB::transaction(function () use ($q, $e, $tarea, $d) {
+            $t = DB::table('mantenimiento_tareas as t')->join('mantenimiento_maquinas as m', 'm.id', '=', 't.maquina_id')->where('t.id', $tarea)->where('m.company_id', $e)->where('t.activa', true)->lockForUpdate()->first(['t.*', 'm.numero']);
+            abort_unless($t, 404); $this->version($q, $t);
+            $ultima = DB::table('mantenimiento_registros')->where('tarea_id', $t->id)->whereNull('anulado_en')->max('fecha');
+            $antes = Estado::calcular($ultima, $t->frecuencia_dias, $t->fecha_inicial, null, $t->fecha_programada)['fecha'];
+            if ($antes === $d['fecha']) throw ValidationException::withMessages(['fecha' => 'Es la misma fecha que ya tiene.']);
+            DB::table('mantenimiento_tareas')->where('id', $t->id)->update(['fecha_programada' => $d['fecha'], 'version' => $t->version + 1, 'updated_at' => now()]);
+            $de = $antes ? CarbonImmutable::parse($antes)->format('d/m/Y') : 'sin fecha'; $a = CarbonImmutable::parse($d['fecha'])->format('d/m/Y');
+            DB::table('mantenimiento_historial')->insert(['company_id' => $e, 'entidad' => 'tarea', 'entidad_id' => $t->id, 'accion' => 'reprogramada', 'detalle' => "De $de a $a. Motivo: ".trim($d['motivo']), 'user_id' => $q->user()->id, 'user_nombre' => $q->user()->name, 'created_at' => now()]);
+            return "«{$t->nombre}» ({$t->numero}) pasó del $de al $a.";
+        });
+        return redirect()->route('mantenimiento.cronograma', array_filter(['mes' => $d['mes'] ?? substr($d['fecha'], 0, 7), 'tipo' => $q->input('tipo'), 'buscar' => $q->input('buscar')]))->with('success', $texto);
     }
     public function ordenes(Request $q)
     {

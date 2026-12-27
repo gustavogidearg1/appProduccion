@@ -18,6 +18,7 @@ class MantenimientoTest extends TestCase {
   (require database_path('migrations/2026_12_26_100000_mantenimiento_fase1.php'))->up();
   (require database_path('migrations/2026_12_27_100000_mantenimiento_controles_movil.php'))->up();
   (require database_path('migrations/2026_12_28_100000_mantenimiento_ordenes_completas.php'))->up();
+  (require database_path('migrations/2026_12_29_100000_mantenimiento_cronograma.php'))->up();
   Schema::connection('club_comofra')->create('users',function($t){$t->id();$t->string('name');$t->string('email')->nullable();$t->boolean('activo');$t->unsignedBigInteger('company_id');});
   $u=new MantenimientoAdminPrueba; $u->forceFill(['id'=>1,'name'=>'Prueba','activo'=>true,'company_id'=>1]); $this->actingAs($u);
  }
@@ -219,6 +220,49 @@ class MantenimientoTest extends TestCase {
   $this->get('/mantenimiento/indicadores?periodo=7')->assertSessionHasErrors('periodo');
   DB::table('mantenimiento_ordenes')->update(['company_id'=>2]);
   $this->get('/mantenimiento/indicadores')->assertViewHas('abiertas',0)->assertViewHas('creadas',0);
+  $this->travelBack();
+ }
+ public function test_cronograma_muestra_el_mes_y_mueve_fechas_con_motivo(): void {
+  $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 10:00'));
+  Schema::create('calendario_no_laboral',function($t){$t->id();$t->date('desde');$t->date('hasta');$t->string('tipo');$t->string('motivo');$t->boolean('activo')->default(true);$t->timestamps();});
+  DB::table('calendario_no_laboral')->insert(['desde'=>'2026-12-08','hasta'=>'2026-12-08','tipo'=>'feriado','motivo'=>'Inmaculada Concepción','activo'=>true]);
+  $mq=fn($n)=>DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>$n,'nombre'=>'Equipo '.$n,'grado'=>1,'estado'=>'activa','created_at'=>now(),'updated_at'=>now()]);
+  $m1=$mq('1301'); $m2=$mq('1302'); $mq('1303');
+  $tarea=fn($n,$f,$ini=null)=>DB::table('mantenimiento_tareas')->insertGetId(['maquina_id'=>$m1,'nombre'=>$n,'frecuencia_dias'=>$f,'fecha_inicial'=>$ini,'activa'=>true,'created_at'=>now(),'updated_at'=>now()]);
+  $t1=$tarea('Engrase semanal',7); $t2=$tarea('Revisión mensual',30); $tarea('Primera vez',30,'2026-12-20');
+  DB::table('mantenimiento_registros')->insert([['tarea_id'=>$t1,'fecha'=>'2026-12-05','intervencion'=>'Hecho','autor_id'=>1,'autor_nombre'=>'Técnico'],['tarea_id'=>$t2,'fecha'=>'2026-10-01','intervencion'=>'Hecho','autor_id'=>1,'autor_nombre'=>'Técnico']]);
+  $o=['company_id'=>1,'autor_id'=>1,'autor_nombre'=>'P','descripcion'=>'D','prioridad'=>'media','created_at'=>now(),'updated_at'=>now(),'maquina_id'=>$m2];
+  DB::table('mantenimiento_ordenes')->insert([$o+['titulo'=>'Compromiso','estado'=>'pendiente','fecha_compromiso'=>'2026-12-15','equipo_parado'=>null,'parada_inicio'=>null,'parada_fin'=>null],
+   $o+['titulo'=>'Parada','estado'=>'finalizada','fecha_compromiso'=>null,'equipo_parado'=>1,'parada_inicio'=>'2026-12-08 09:00:00','parada_fin'=>'2026-12-09 15:00:00']]);
+  $this->get('/mantenimiento/cronograma?mes=2026-12')->assertOk()
+   ->assertViewHas('celdas',fn($c)=>$c[$m1]['2026-12-12'][0]['estado']==='proxima' && $c[$m1]['2026-12-12'][0]['mover']
+     && $c[$m1]['2026-12-19'][0]['estado']==='prevista' && $c[$m1]['2026-12-26'][0]['estado']==='prevista'
+     && $c[$m1]['2026-12-05'][0]['estado']==='hecha' && $c[$m1]['2026-12-20'][0]['estado']==='al_dia' && $c[$m2]['2026-12-15'][0]['tipo']==='orden')
+   ->assertViewHas('atrasados',fn($a)=>count($a[$m1])===1 && $a[$m1][0]['nombre']==='Revisión mensual')
+   ->assertViewHas('paradas',fn($p)=>isset($p[$m2]['2026-12-08'],$p[$m2]['2026-12-09']) && !isset($p[$m2]['2026-12-10']))
+   ->assertViewHas('noLaborables',['2026-12-08'=>'Inmaculada Concepción'])
+   ->assertViewHas('maquinas',fn($m)=>$m->pluck('numero')->all()===['1301','1302'])
+   ->assertViewHas('carga',fn($c)=>$c['2026-12-12']===1 && $c['2026-12-15']===1 && !isset($c['2026-12-19']))
+   ->assertSee('Diciembre 2026')->assertSee('Cambiar fecha del preventivo')->assertDontSee('@include(');
+  $url="/mantenimiento/cronograma/tareas/$t1/mover";
+  $this->post($url,['fecha'=>'2026-12-09','motivo'=>'Fecha pasada','version'=>1])->assertSessionHasErrors('fecha');
+  $this->post($url,['fecha'=>'2026-12-12','motivo'=>'Misma fecha','version'=>1])->assertSessionHasErrors('fecha');
+  $this->post($url,['fecha'=>'2026-12-16','motivo'=>'no','version'=>1])->assertSessionHasErrors('motivo');
+  $this->post($url,['fecha'=>'2026-12-16','motivo'=>'Equipo en producción el sábado','version'=>1,'mes'=>'2026-12'])->assertRedirect(route('mantenimiento.cronograma',['mes'=>'2026-12']))->assertSessionHas('success');
+  $this->assertSame('2026-12-16',DB::table('mantenimiento_tareas')->where('id',$t1)->value('fecha_programada'));
+  $this->assertSame('De 12/12/2026 a 16/12/2026. Motivo: Equipo en producción el sábado',DB::table('mantenimiento_historial')->where('accion','reprogramada')->value('detalle'));
+  $this->post($url,['fecha'=>'2026-12-18','motivo'=>'Otro cambio','version'=>1])->assertSessionHasErrors('version');
+  $this->get('/mantenimiento/cronograma?mes=2026-12')->assertViewHas('celdas',fn($c)=>$c[$m1]['2026-12-16'][0]['reprogramada'] && $c[$m1]['2026-12-23'][0]['estado']==='prevista' && !isset($c[$m1]['2026-12-12']));
+  $this->get("/mantenimiento/maquinas/$m1")->assertSee('2026-12-16')->assertSee('reprogramada en el cronograma');
+  // Al registrarlo hecho, la reprogramación deja de aplicar.
+  $this->post("/mantenimiento/maquinas/$m1/tareas/$t1/registros",['version'=>2,'fecha'=>'2026-12-10','intervencion'=>'Engrase hecho'])->assertSessionHasNoErrors();
+  $this->assertNull(DB::table('mantenimiento_tareas')->where('id',$t1)->value('fecha_programada'));
+  $this->get('/mantenimiento/mis-tareas')->assertViewHas('preventivos',fn($p)=>$p->where('id',$t1)->first()->prevision['fecha']==='2026-12-17');
+  // Sin sector Mantenimiento: ve el cronograma pero no mueve.
+  $u=new class extends User { public function administraAvancesGlobales(): bool { return false; } };
+  $u->forceFill(['id'=>2,'name'=>'Operario','activo'=>true,'company_id'=>1]);$u->setRelation('sectors',collect());$this->actingAs($u);
+  $this->get('/mantenimiento/cronograma?mes=2026-12')->assertOk()->assertDontSee('Cambiar fecha del preventivo');
+  $this->post($url,['fecha'=>'2026-12-20','motivo'=>'Intento sin permiso','version'=>3])->assertForbidden();
   $this->travelBack();
  }
  public function test_orden_completa_parada_repuestos_causa_e_informe(): void {

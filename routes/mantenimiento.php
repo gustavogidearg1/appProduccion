@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth')->prefix('mantenimiento')->name('mantenimiento.')->group(function () {
     Route::get('/', [M::class,'index'])->name('index');
     Route::get('/calendario', [M::class,'calendario'])->name('calendario');
+    Route::get('/cronograma', [M::class,'cronograma'])->name('cronograma');
+    Route::post('/cronograma/tareas/{tarea}/mover', [M::class,'tareaMover'])->whereNumber('tarea')->name('cronograma.mover');
     Route::get('/mis-tareas', [M::class,'misTareas'])->name('mis-tareas');
     Route::get('/indicadores', [M::class,'indicadores'])->name('indicadores');
     Route::get('/exportar', [M::class,'exportar'])->name('exportar');

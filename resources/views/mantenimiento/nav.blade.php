@@ -3,6 +3,7 @@
         ['Mis tareas', 'mantenimiento.mis-tareas', ['mantenimiento.mis-tareas'], 'btn-outline-success'],
         ['Preventivo y máquinas', 'mantenimiento.index', ['mantenimiento.index', 'mantenimiento.maquinas.*'], 'btn-outline-primary'],
         ['Controles', 'mantenimiento.controles', ['mantenimiento.controles*'], 'btn-outline-primary'],
+        ['Cronograma', 'mantenimiento.cronograma', ['mantenimiento.cronograma*'], 'btn-outline-primary'],
         ['Calendario', 'mantenimiento.calendario', ['mantenimiento.calendario*'], 'btn-outline-primary'],
         ['Hallazgos y órdenes', 'mantenimiento.ordenes', ['mantenimiento.ordenes', 'mantenimiento.ordenes.ver'], 'btn-outline-primary'],
         ['Indicadores', 'mantenimiento.indicadores', ['mantenimiento.indicadores'], 'btn-outline-primary'],
