@@ -1,0 +1,30 @@
+﻿PAQUETE: MANTENIMIENTO - INDICADORES
+
+QUÉ CAMBIA
+- Pantalla nueva "Indicadores" (/mantenimiento/indicadores), botón en las secciones de Mantenimiento
+  (después de "Hallazgos y órdenes"). Período: últimos 30 días, 90 días, último año o todo el historial.
+  * Números: preventivos al día, órdenes abiertas y vencidas, órdenes registradas y cerradas, tiempo medio
+    de cierre, horas de parada, horas-hombre, controles firmados (y con falla) y equipos frenados hoy.
+  * Estado de los preventivos hoy (al día, próximos 7 días, vencidos, sin fecha).
+  * Horas de parada por equipo, causas de las fallas, equipos con más órdenes y repuestos más usados.
+  * Botón "Imprimir" para la revisión por la dirección (ISO 9001, 9.1).
+- No se estima nada: lo que no se cargó figura "sin dato". Las órdenes importadas usan su fecha real
+  (fecha de inicio) y no cuentan para el tiempo medio de cierre.
+
+NO HAY SQL. No hay clases nuevas (no hace falta autoload).
+Incluye MantenimientoController.php completo: reemplaza al del paquete mantenimiento-mis-tareas.
+Incluye routes/mantenimiento.php y nav.blade.php completos: reemplazan a los del paquete
+mantenimiento-datos-faltantes (que ya tiene que estar instalado).
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/MantenimientoController.php
+  routes/mantenimiento.php
+  resources/views/mantenimiento/indicadores.blade.php          (nuevo)
+  resources/views/mantenimiento/indicadores-barras.blade.php   (nuevo)
+  resources/views/mantenimiento/nav.blade.php
+
+PASOS
+1. Copia de seguridad de los archivos de la lista.
+2. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+3. Verificar: Panel de mantenimiento > botón "Indicadores". Cambiar el período y ver que se actualiza.
+   Si la dirección da "404", la caché de rutas está vieja: vaciarla desde el panel o avisar.

@@ -10,6 +10,7 @@ Route::middleware('auth')->prefix('mantenimiento')->name('mantenimiento.')->grou
     Route::get('/', [M::class,'index'])->name('index');
     Route::get('/calendario', [M::class,'calendario'])->name('calendario');
     Route::get('/mis-tareas', [M::class,'misTareas'])->name('mis-tareas');
+    Route::get('/indicadores', [M::class,'indicadores'])->name('indicadores');
     Route::get('/exportar', [M::class,'exportar'])->name('exportar');
     Route::get('/maquinas/nueva', [M::class,'maquinaForm'])->name('maquinas.nueva');
     Route::post('/maquinas', [M::class,'maquinaGuardar'])->name('maquinas.crear');

@@ -187,6 +187,40 @@ class MantenimientoTest extends TestCase {
   $this->postJson($dm,['version'=>2])->assertForbidden();
   $this->travelBack();
  }
+ public function test_indicadores_cuentan_sin_inventar(): void {
+  $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-27 12:00'));
+  $mq=fn($n)=>DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>$n,'nombre'=>'Equipo '.$n,'grado'=>1,'estado'=>'activa','created_at'=>now(),'updated_at'=>now()]);
+  $m1=$mq('1301'); $m2=$mq('1302');
+  $tarea=fn($n)=>DB::table('mantenimiento_tareas')->insertGetId(['maquina_id'=>$m1,'nombre'=>$n,'frecuencia_dias'=>30,'activa'=>true,'created_at'=>now(),'updated_at'=>now()]);
+  $t1=$tarea('Al día'); $t2=$tarea('Vencida'); $tarea('Sin fecha');
+  DB::table('mantenimiento_registros')->insert([['tarea_id'=>$t1,'fecha'=>'2026-12-20','intervencion'=>'Hecho','horas'=>2,'autor_id'=>1,'autor_nombre'=>'P'],['tarea_id'=>$t2,'fecha'=>'2026-11-01','intervencion'=>'Hecho','horas'=>null,'autor_id'=>1,'autor_nombre'=>'P']]);
+  $o=['company_id'=>1,'autor_id'=>1,'autor_nombre'=>'P','descripcion'=>'D','prioridad'=>'alta','updated_at'=>now(),'fecha_compromiso'=>null,'fecha_inicio'=>null,'fecha_fin'=>null,'equipo_parado'=>null,'parada_inicio'=>null,'parada_fin'=>null,'causa_categoria'=>null,'maquina_id'=>$m1];
+  DB::table('mantenimiento_ordenes')->insert([
+   array_replace($o,['titulo'=>'Importada','estado'=>'finalizada','created_at'=>'2026-11-15 07:00:00','fecha_inicio'=>'2023-05-01','fecha_fin'=>'2023-05-01']),
+   array_replace($o,['titulo'=>'Cerrada','estado'=>'finalizada','created_at'=>'2026-12-01 09:00:00','fecha_fin'=>'2026-12-11','causa_categoria'=>'desgaste','equipo_parado'=>1,'parada_inicio'=>'2026-12-10 08:00:00','parada_fin'=>'2026-12-10 12:00:00']),
+   array_replace($o,['titulo'=>'Abierta','estado'=>'pendiente','created_at'=>'2026-12-20 09:00:00','fecha_compromiso'=>'2026-12-25','equipo_parado'=>1,'parada_inicio'=>'2026-12-27 10:00:00']),
+   array_replace($o,['titulo'=>'Anulada','estado'=>'anulada','created_at'=>'2026-12-21 09:00:00','maquina_id'=>$m2,'equipo_parado'=>1,'parada_inicio'=>'2026-12-21 09:00:00'])]);
+  $cerrada=DB::table('mantenimiento_ordenes')->where('titulo','Cerrada')->value('id');
+  DB::table('mantenimiento_movimientos')->insert(['orden_id'=>$cerrada,'accion'=>'nota','detalle'=>'x','fecha'=>'2026-12-05','horas'=>3,'autor_id'=>1,'autor_nombre'=>'P']);
+  $r=['orden_id'=>$cerrada,'unidad'=>'u','fecha'=>'2026-12-05','autor_id'=>1,'autor_nombre'=>'P','created_at'=>now(),'updated_at'=>now(),'anulado_en'=>null];
+  DB::table('mantenimiento_orden_repuestos')->insert([$r+['descripcion'=>'Retén 40','cantidad'=>2],$r+['descripcion'=>'retén 40 ','cantidad'=>1],array_replace($r,['anulado_en'=>now()])+['descripcion'=>'Otro','cantidad'=>9]]);
+  $this->get('/mantenimiento/indicadores')->assertOk()
+   ->assertViewHas('prev',['al_dia'=>1,'proxima'=>0,'vencida'=>1,'sin_fecha'=>1])->assertViewHas('prevAlDia',50)->assertViewHas('prevRegistrados',2)
+   ->assertViewHas('abiertas',1)->assertViewHas('vencidas',1)->assertViewHas('creadas',2)->assertViewHas('cerradas',1)
+   ->assertViewHas('cierre',['promedio'=>10.0,'n'=>1])->assertViewHas('paradaTotal',6.0)
+   ->assertViewHas('parada',fn($p)=>count($p)===1 && $p[0]['valor']==6.0)
+   ->assertViewHas('causas',fn($c)=>$c->pluck('nombre')->all()===['Desgaste normal por uso'])
+   ->assertViewHas('porEquipo',fn($c)=>$c[0]['valor']===2 && count($c)===1)
+   ->assertViewHas('hhOrdenes',3.0)->assertViewHas('hhPreventivos',2.0)
+   ->assertViewHas('repuestos',fn($c)=>count($c)===1 && $c[0]['cantidad']==3.0 && $c[0]['ordenes']===1)
+   ->assertSee('Indicadores de mantenimiento')->assertSee('50 %')->assertDontSee('@include(');
+  $this->get('/mantenimiento/indicadores?periodo=todo')->assertOk()->assertViewHas('cerradas',2)->assertViewHas('cierre',['promedio'=>10.0,'n'=>1])
+   ->assertViewHas('paradaSinDato',1)->assertViewHas('causas',fn($c)=>$c->count()===2 && $c->contains('sinDato',true));
+  $this->get('/mantenimiento/indicadores?periodo=7')->assertSessionHasErrors('periodo');
+  DB::table('mantenimiento_ordenes')->update(['company_id'=>2]);
+  $this->get('/mantenimiento/indicadores')->assertViewHas('abiertas',0)->assertViewHas('creadas',0);
+  $this->travelBack();
+ }
  public function test_orden_completa_parada_repuestos_causa_e_informe(): void {
   $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-28 15:00:00'));
   $this->post('/mantenimiento/maquinas',['numero'=>'A1','nombre'=>'Autoelevador','grado'=>1,'estado'=>'activa'])->assertRedirect();

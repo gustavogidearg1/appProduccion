@@ -5,6 +5,7 @@
         ['Controles', 'mantenimiento.controles', ['mantenimiento.controles*'], 'btn-outline-primary'],
         ['Calendario', 'mantenimiento.calendario', ['mantenimiento.calendario*'], 'btn-outline-primary'],
         ['Hallazgos y órdenes', 'mantenimiento.ordenes', ['mantenimiento.ordenes', 'mantenimiento.ordenes.ver'], 'btn-outline-primary'],
+        ['Indicadores', 'mantenimiento.indicadores', ['mantenimiento.indicadores'], 'btn-outline-primary'],
         ['Registrar hallazgo', 'mantenimiento.ordenes.nueva', ['mantenimiento.ordenes.nueva'], 'btn-primary'],
     ];
     if ($editarMant ?? $editar ?? false) {

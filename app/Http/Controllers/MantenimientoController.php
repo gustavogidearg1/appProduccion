@@ -227,6 +227,89 @@ class MantenimientoController extends Controller
         }
         return view('mantenimiento.mis-tareas', compact('misOrdenes','preventivos','sinFecha','porLiberar','sinResponsable','sinDecision','frenados','editar','hoy')+['editarMant'=>$editar]);
     }
+    // Indicadores (ISO 9001, 9.1): todo sale de datos cargados; lo que no está, se cuenta como "sin dato".
+    public const PERIODOS_INDICADORES = ['30' => 'Últimos 30 días', '90' => 'Últimos 90 días', '365' => 'Último año', 'todo' => 'Todo el historial'];
+    public function indicadores(Request $q)
+    {
+        $e = $this->empresa($q);
+        $q->validate(['periodo' => ['nullable', Rule::in(array_keys(self::PERIODOS_INDICADORES))]]);
+        $periodo = (string) $q->input('periodo', '90');
+        $hoy = CarbonImmutable::today(); $ahora = CarbonImmutable::now();
+        $desde = $periodo === 'todo' ? null : $hoy->subDays((int) $periodo - 1);
+        $enPeriodo = fn (?string $f) => $f && (!$desde || $f >= $desde->toDateString());
+        $maquinas = DB::table('mantenimiento_maquinas')->where('company_id', $e)->get(['id', 'numero', 'nombre'])->keyBy('id');
+        $nombre = fn ($id) => $id && isset($maquinas[$id]) ? $maquinas[$id]->numero.' · '.$maquinas[$id]->nombre : 'General de planta';
+
+        // Preventivos: estado de hoy.
+        $tareas = $this->tareas($q);
+        $prev = ['al_dia' => 0, 'proxima' => 0, 'vencida' => 0, 'sin_fecha' => 0];
+        foreach ($tareas as $t) { $s = $t->prevision['estado']; $prev[isset($prev[$s]) ? $s : 'sin_fecha']++; }
+        $conFecha = $prev['al_dia'] + $prev['proxima'] + $prev['vencida'];
+        $prevAlDia = $conFecha ? (int) round(($prev['al_dia'] + $prev['proxima']) * 100 / $conFecha) : null;
+        $registros = DB::table('mantenimiento_registros as r')->join('mantenimiento_tareas as t', 't.id', '=', 'r.tarea_id')->join('mantenimiento_maquinas as m', 'm.id', '=', 't.maquina_id')
+            ->where('m.company_id', $e)->whereNull('r.anulado_en')->when($desde, fn ($b) => $b->where('r.fecha', '>=', $desde->toDateString()))->get(['r.horas']);
+
+        // Órdenes. Fecha de la orden = la más temprana entre el alta y el inicio (las importadas traen su fecha real en fecha_inicio).
+        $ordenes = DB::table('mantenimiento_ordenes')->where('company_id', $e)->get();
+        foreach ($ordenes as $o) { $alta = substr((string) $o->created_at, 0, 10); $o->fecha = $o->fecha_inicio && $o->fecha_inicio < $alta ? $o->fecha_inicio : $alta; }
+        $abiertas = $ordenes->whereIn('estado', ['pendiente', 'en_proceso']);
+        $vencidas = $abiertas->filter(fn ($o) => $o->fecha_compromiso && $o->fecha_compromiso < $hoy->toDateString())->count();
+        $creadas = $ordenes->filter(fn ($o) => $o->estado !== 'anulada' && $enPeriodo($o->fecha));
+        $cerradas = $ordenes->filter(fn ($o) => $o->estado === 'finalizada' && $enPeriodo($o->fecha_fin));
+        // Días de cierre solo para órdenes registradas en la app antes de cerrarse (las importadas no tienen ese dato).
+        $dias = $cerradas->filter(fn ($o) => substr((string) $o->created_at, 0, 10) <= $o->fecha_fin)
+            ->map(fn ($o) => CarbonImmutable::parse(substr((string) $o->created_at, 0, 10))->diffInDays(CarbonImmutable::parse($o->fecha_fin)));
+        $cierre = ['promedio' => $dias->isEmpty() ? null : round($dias->avg(), 1), 'n' => $dias->count()];
+
+        // Parada: horas dentro del período (una parada abierta cuenta hasta ahora).
+        $parada = []; $paradaTotal = 0.0;
+        foreach ($ordenes->filter(fn ($o) => $o->equipo_parado && $o->parada_inicio && $o->estado !== 'anulada') as $o) {
+            $ini = CarbonImmutable::parse($o->parada_inicio); $fin = $o->parada_fin ? CarbonImmutable::parse($o->parada_fin) : $ahora;
+            if ($desde && $ini->lt($desde)) $ini = $desde;
+            if ($fin->lte($ini)) continue;
+            $h = $ini->diffInMinutes($fin) / 60; $paradaTotal += $h;
+            $parada[$o->maquina_id ?? 0] = ($parada[$o->maquina_id ?? 0] ?? 0) + $h;
+        }
+        arsort($parada);
+        $parada = collect($parada)->map(fn ($h, $id) => ['nombre' => $nombre($id), 'valor' => round($h, 1), 'url' => $id ? route('mantenimiento.maquinas.ver', $id) : null])->values()->take(10);
+        $paradaSinDato = $cerradas->filter(fn ($o) => $o->equipo_parado === null)->count();
+
+        // Causas de las órdenes cerradas en el período.
+        $causas = $cerradas->groupBy(fn ($o) => $o->causa_categoria ?: 'sin_dato')->map->count()->sortDesc()
+            ->map(fn ($n, $k) => ['nombre' => $k === 'sin_dato' ? 'Sin dato (cerradas antes de pedir la causa)' : (self::CAUSAS[$k] ?? $k), 'valor' => $n, 'sinDato' => $k === 'sin_dato'])->values();
+
+        // Equipos con más órdenes en el período (fallas repetidas).
+        $porEquipo = $creadas->whereNotNull('maquina_id')->groupBy('maquina_id')->map->count()->sortDesc()->take(10)
+            ->map(fn ($n, $id) => ['nombre' => $nombre($id), 'valor' => $n, 'url' => route('mantenimiento.maquinas.ver', $id)])->values();
+
+        // Horas-hombre: intervenciones en órdenes + preventivos registrados.
+        $hhOrdenes = (float) DB::table('mantenimiento_movimientos as v')->join('mantenimiento_ordenes as o', 'o.id', '=', 'v.orden_id')->where('o.company_id', $e)
+            ->when($desde, fn ($b) => $b->where('v.fecha', '>=', $desde->toDateString()))->sum('v.horas');
+        $hhPreventivos = (float) $registros->sum('horas');
+
+        // Repuestos más usados.
+        $repuestos = DB::table('mantenimiento_orden_repuestos as r')->join('mantenimiento_ordenes as o', 'o.id', '=', 'r.orden_id')->where('o.company_id', $e)->whereNull('r.anulado_en')
+            ->when($desde, fn ($b) => $b->where('r.fecha', '>=', $desde->toDateString()))->get(['r.descripcion', 'r.cantidad', 'r.unidad', 'r.orden_id'])
+            ->groupBy(fn ($r) => Str::lower(trim($r->descripcion)).'|'.$r->unidad)
+            ->map(fn ($g) => ['nombre' => $g->first()->descripcion, 'cantidad' => (float) $g->sum('cantidad'), 'unidad' => self::UNIDADES[$g->first()->unidad] ?? $g->first()->unidad, 'ordenes' => $g->pluck('orden_id')->unique()->count()])
+            ->sortByDesc('ordenes')->values()->take(8);
+
+        // Controles firmados.
+        $controles = DB::table('mantenimiento_ejecuciones as x')->where('x.company_id', $e)->where('x.estado', 'completa')
+            ->when($desde, fn ($b) => $b->where('x.fecha', '>=', $desde->toDateString()))
+            ->selectRaw("count(*) as total, sum(case when exists (select 1 from mantenimiento_ejecucion_respuestas r where r.ejecucion_id = x.id and r.respuesta = 'no_ok') then 1 else 0 end) as con_falla")->first();
+        $frenados = DB::table('mantenimiento_maquinas')->where('company_id', $e)->whereNotNull('bloqueo')->count();
+
+        return view('mantenimiento.indicadores', [
+            'periodo' => $periodo, 'periodos' => self::PERIODOS_INDICADORES, 'desde' => $desde, 'hoy' => $hoy,
+            'prev' => $prev, 'prevAlDia' => $prevAlDia, 'prevRegistrados' => $registros->count(),
+            'abiertas' => $abiertas->count(), 'vencidas' => $vencidas, 'porLiberar' => $ordenes->where('estado_liberacion', 'pendiente')->count(),
+            'creadas' => $creadas->count(), 'cerradas' => $cerradas->count(), 'cierre' => $cierre,
+            'parada' => $parada, 'paradaTotal' => round($paradaTotal, 1), 'paradaSinDato' => $paradaSinDato,
+            'causas' => $causas, 'porEquipo' => $porEquipo, 'hhOrdenes' => round($hhOrdenes, 1), 'hhPreventivos' => round($hhPreventivos, 1),
+            'repuestos' => $repuestos, 'controles' => $controles, 'frenados' => $frenados, 'editarMant' => $this->puedeEditar($q),
+        ]);
+    }
     public function ordenes(Request $q)
     {
         $this->empresa($q); $base=DB::table('mantenimiento_ordenes')->where('company_id',$this->empresa($q));
