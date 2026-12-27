@@ -22,7 +22,7 @@ class MantenimientoController extends Controller
     {
         $this->empresa($q);
         if ($q->user()->administraAvancesGlobales()) return true;
-        return $q->user()->sectors->contains(fn ($s) => $s->active && $s->pivot->active && $s->company_id == $q->user()->company_id && (in_array(Str::slug($s->code ?? ''), ['mant','mantenimiento']) || Str::slug($s->name) === 'mantenimiento'));
+        return $q->user()->sectors->contains(fn ($s) => $s->active && $s->pivot->active && $s->company_id == $q->user()->company_id && (in_array(Str::slug($s->code ?? ''), ['mant','mantenimiento','adm','administrador']) || in_array(Str::slug($s->name), ['mantenimiento','administrador'], true)));
     }
     private function escritura(Request $q): void { abort_unless($this->puedeEditar($q), 403, 'Se requiere el sector Mantenimiento o un administrador.'); }
     private function maquinas(Request $q) { return DB::table('mantenimiento_maquinas')->where('company_id', $this->empresa($q)); }
@@ -64,7 +64,46 @@ class MantenimientoController extends Controller
             return true;
         });
         $ordenesAbiertas = DB::table('mantenimiento_ordenes')->where('company_id',$this->empresa($q))->where(fn ($b) => $b->whereIn('estado',['pendiente','en_proceso'])->orWhere('estado_liberacion','pendiente'))->count();
-        return view('mantenimiento.index', compact('editar','tareas','maquinas','estadisticas','etiquetas','ordenesAbiertas'));
+        $alertas = $this->alertas($q);
+        return view('mantenimiento.index', compact('editar','tareas','maquinas','estadisticas','etiquetas','ordenesAbiertas','alertas'));
+    }
+
+    // Tablero de alertas de la maquinaria: frenados, decisiones pendientes, fallas recientes, controles de hoy y vencimientos.
+    private function alertas(Request $q): array
+    {
+        $e = $this->empresa($q); $hoy = today()->toDateString();
+        $frenados = DB::table('mantenimiento_maquinas')->where('company_id', $e)->whereNotNull('bloqueo')->orderBy('bloqueo_desde')->get(['id','numero','nombre','bloqueo','bloqueo_desde','bloqueo_motivo']);
+        $sinDecision = DB::table('mantenimiento_ejecuciones as x')->join('mantenimiento_maquinas as m','m.id','=','x.maquina_id')->where('x.company_id', $e)
+            ->where('x.estado','completa')->where('x.decision_pendiente', true)->orderByDesc('x.id')->limit(10)->get(['x.id','x.fecha','x.user_nombre','m.numero','m.nombre']);
+        $fallas = DB::table('mantenimiento_ejecucion_respuestas as r')->join('mantenimiento_ejecuciones as x','x.id','=','r.ejecucion_id')->join('mantenimiento_maquinas as m','m.id','=','x.maquina_id')
+            ->where('x.company_id', $e)->where('x.estado','completa')->where('r.respuesta','no_ok')->where('x.fecha','>=', today()->subDays(30)->toDateString())
+            ->groupBy('m.id','m.numero','m.nombre')->selectRaw('m.id, m.numero, m.nombre, count(*) as fallas, max(x.fecha) as ultima')->orderByDesc('fallas')->limit(8)->get();
+        $detalle = DB::table('mantenimiento_ejecucion_respuestas as r')->join('mantenimiento_ejecuciones as x','x.id','=','r.ejecucion_id')
+            ->where('x.company_id', $e)->where('x.estado','completa')->where('r.respuesta','no_ok')->where('x.fecha','>=', today()->subDays(30)->toDateString())
+            ->whereIn('x.maquina_id', $fallas->pluck('id'))->get(['x.maquina_id','r.item'])
+            ->groupBy('maquina_id')->map(fn ($g) => $g->map(fn ($r) => json_decode($r->item, true)['texto'] ?? '')->countBy()->sortDesc()->take(3));
+        $fallas->each(fn ($f) => $f->items = $detalle[$f->id] ?? collect());
+        // Controles del día que completa el operador y todavía no se hicieron.
+        $checklists = DB::table('mantenimiento_checklists as c')->join('mantenimiento_checklist_revisiones as r', fn ($j) => $j->on('r.checklist_id','=','c.id')->where('r.estado','vigente'))
+            ->join('mantenimiento_tipos_registro as t','t.id','=','c.tipo_registro_id')->where('c.company_id', $e)->where('c.activo', true)
+            ->where('t.quien_completa','operador')->whereIn('t.periodicidad_unidad',['turno','dia'])->get(['c.id','c.nombre','c.alcance','c.maquina_id','c.tipo_maquina_id']);
+        $hechos = DB::table('mantenimiento_ejecuciones')->where('company_id', $e)->where('fecha', $hoy)->where('estado','completa')->get(['maquina_id','checklist_id'])->map(fn ($x) => $x->maquina_id.'-'.$x->checklist_id)->flip();
+        $pendientesHoy = collect();
+        if ($checklists->isNotEmpty()) {
+            $equipos = DB::table('mantenimiento_maquinas')->where('company_id', $e)->where('estado','activa')->whereNull('bloqueo')
+                ->where(fn ($b) => $b->whereIn('id', $checklists->pluck('maquina_id')->filter())->orWhereIn('tipo_maquina_id', $checklists->pluck('tipo_maquina_id')->filter()))->orderBy('numero')->get(['id','numero','nombre','tipo_maquina_id']);
+            foreach ($equipos as $m) foreach ($checklists as $c) {
+                $aplica = $c->alcance === 'maquina' ? $c->maquina_id == $m->id : ($c->tipo_maquina_id && $c->tipo_maquina_id == $m->tipo_maquina_id);
+                if ($aplica && !isset($hechos[$m->id.'-'.$c->id])) $pendientesHoy->push((object) ['id' => $m->id, 'numero' => $m->numero, 'nombre' => $m->nombre, 'checklist' => $c->nombre]);
+            }
+        }
+        $ordenesAlta = DB::table('mantenimiento_ordenes')->where('company_id', $e)->where('prioridad','alta')->whereIn('estado',['pendiente','en_proceso'])->orderBy('id')->limit(8)->get(['id','titulo','estado','created_at']);
+        $vencimientos = collect();
+        foreach (DB::table('mantenimiento_operadores')->where('company_id', $e)->where('habilitado_autoelevador', true)->get() as $op) {
+            $mal = collect(\App\Services\ChecklistMantenimiento::vencimientos($op))->whereIn('estado', ['vencido','proximo']);
+            if ($mal->isNotEmpty()) $vencimientos->push((object) ['nombre' => $op->user_nombre ?? ('Usuario #'.$op->user_id), 'items' => $mal->values()]);
+        }
+        return compact('frenados','sinDecision','fallas','pendientesHoy','ordenesAlta','vencimientos');
     }
     public function maquinaForm(Request $q) { $this->escritura($q); $m=null; return view('mantenimiento.maquina-form',compact('m')+['editarMant'=>true]); }
     public function maquinaGuardar(Request $q, ?int $id = null)

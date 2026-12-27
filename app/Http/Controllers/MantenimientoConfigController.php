@@ -161,6 +161,91 @@ class MantenimientoConfigController extends Controller
         return back()->with('success', 'Revisión publicada. Los controles nuevos usan esta versión; los anteriores conservan la suya.');
     }
 
+    // Edición punto por punto (como en Calidad): el primer cambio crea la copia de trabajo (borrador)
+    // y la revisión con su motivo se completa una sola vez al publicar.
+    public function puntoForm(Request $q, int $id, ?string $clave = null)
+    {
+        $this->escritura($q); $e = $this->empresa($q);
+        $c = $this->checklistDe($e, $id);
+        $r = $this->revisionBase($id);
+        $items = $r ? (json_decode($r->contenido, true)['items'] ?? []) : [];
+        $indice = $clave === null ? null : collect($items)->search(fn ($i) => $i['clave'] === $clave);
+        abort_if($clave !== null && $indice === false, 404);
+        $item = $indice === null ? ['tipo' => 'ok_nook', 'obligatorio' => true, 'es_ley' => !empty(json_decode($r->contenido ?? '{}', true)['tipo']['es_ley'])] : $items[$indice];
+        $orden = $indice === null ? count($items) + 1 : $indice + 1;
+        $base = $r ? $r->id.'-'.$r->version : '0-0';
+        return view('mantenimiento.config.punto', compact('c', 'r', 'item', 'clave', 'orden', 'base') + ['total' => count($items)]);
+    }
+
+    public function puntoGuardar(Request $q, int $id, ?string $clave = null)
+    {
+        $this->escritura($q); $e = $this->empresa($q);
+        $d = $q->validate([
+            'base' => 'required|string|max:50', 'texto' => 'required|string|max:255',
+            'tipo' => ['required', Rule::in(array_keys(Checklist::TIPOS_ITEM))], 'orden' => 'required|integer|min:1|max:500',
+            'unidad' => 'nullable|string|max:20', 'min' => 'nullable|numeric', 'max' => 'nullable|numeric',
+            'fallas' => 'nullable|string|max:2000',
+            'ayuda_que' => 'nullable|string|max:2000', 'ayuda_porque' => 'nullable|string|max:2000', 'ayuda_fuente' => 'nullable|string|max:500',
+        ]);
+        DB::transaction(function () use ($q, $id, $e, $clave, $d) {
+            [$r, $c, $items] = $this->copiaDeTrabajo($q, $e, $id, $d['base']);
+            $nuevo = ['texto' => $d['texto'], 'tipo' => $d['tipo'], 'unidad' => $d['unidad'] ?? '', 'min' => $d['min'] ?? '', 'max' => $d['max'] ?? '',
+                'es_ley' => $q->boolean('es_ley'), 'obligatorio' => $q->boolean('obligatorio'), 'fallas' => $d['fallas'] ?? '',
+                'ayuda_que' => $d['ayuda_que'] ?? '', 'ayuda_porque' => $d['ayuda_porque'] ?? '', 'ayuda_fuente' => $d['ayuda_fuente'] ?? ''];
+            if ($clave !== null) {
+                $i = collect($items)->search(fn ($x) => $x['clave'] === $clave);
+                abort_if($i === false, 404, 'El punto ya no existe en la copia de trabajo.');
+                $nuevo['clave'] = $clave;
+                array_splice($items, $i, 1);
+            }
+            array_splice($items, min((int) $d['orden'], count($items) + 1) - 1, 0, [$nuevo]);
+            $this->guardarItems($q, $r, $c, $items, ($clave === null ? 'Punto agregado: ' : 'Punto modificado: ').$d['texto']);
+        });
+        return redirect()->route('mantenimiento.config.checklist', $id)->with('success', 'Punto guardado en la copia de trabajo. Cuando termines, publicá la revisión con su motivo.');
+    }
+
+    public function puntoQuitar(Request $q, int $id, string $clave)
+    {
+        $this->escritura($q); $e = $this->empresa($q);
+        $d = $q->validate(['base' => 'required|string|max:50']);
+        DB::transaction(function () use ($q, $id, $e, $clave, $d) {
+            [$r, $c, $items] = $this->copiaDeTrabajo($q, $e, $id, $d['base']);
+            $i = collect($items)->search(fn ($x) => $x['clave'] === $clave);
+            abort_if($i === false, 404);
+            $texto = $items[$i]['texto'];
+            array_splice($items, $i, 1);
+            $this->guardarItems($q, $r, $c, $items, 'Punto quitado: '.$texto);
+        });
+        return redirect()->route('mantenimiento.config.checklist', $id)->with('success', 'Punto quitado de la copia de trabajo. Los controles ya firmados conservan su versión.');
+    }
+
+    // Revisión que se muestra y edita: el borrador si existe; si no, la vigente o la última.
+    private function revisionBase(int $checklistId)
+    {
+        $revs = DB::table('mantenimiento_checklist_revisiones')->where('checklist_id', $checklistId)->orderByDesc('numero')->get();
+        return $revs->firstWhere('estado', 'borrador') ?? $revs->firstWhere('estado', 'vigente') ?? $revs->first();
+    }
+
+    private function copiaDeTrabajo(Request $q, int $e, int $id, string $base): array
+    {
+        $c = $this->checklistDe($e, $id, true);
+        $actual = $this->revisionBase($id);
+        if (($actual ? $actual->id.'-'.$actual->version : '0-0') !== $base) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['base' => 'Otro usuario cambió este checklist mientras editabas. Volvé a abrir el punto y repetí el cambio.']);
+        }
+        $this->nuevaRevision($q, $id, DB::table('mantenimiento_tipos_registro')->find($c->tipo_registro_id));
+        $r = DB::table('mantenimiento_checklist_revisiones')->where('checklist_id', $id)->where('estado', 'borrador')->lockForUpdate()->first();
+        return [$r, $c, json_decode($r->contenido, true)['items'] ?? []];
+    }
+
+    private function guardarItems(Request $q, object $r, object $c, array $items, string $detalle): void
+    {
+        $items = Checklist::normalizarItems($items);
+        $tipo = DB::table('mantenimiento_tipos_registro')->find($c->tipo_registro_id);
+        DB::table('mantenimiento_checklist_revisiones')->where('id', $r->id)->update(['contenido' => json_encode(['tipo' => Checklist::snapshotTipo($tipo), 'items' => $items], JSON_UNESCAPED_UNICODE), 'preparado_por' => $q->user()->id, 'preparado_nombre' => $q->user()->name, 'version' => $r->version + 1, 'updated_at' => now()]);
+        $this->historial($q, 'checklist', $c->id, 'borrador_guardado', 'Revisión '.$r->numero.' · '.$detalle);
+    }
+
     private function datosChecklist(Request $q, int $e, ?int $id = null): array
     {
         $d = $q->validate([

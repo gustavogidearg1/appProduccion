@@ -97,6 +97,8 @@
                             type="checkbox"
                             name="remember"
                             class="form-check-input"
+                            value="1"
+                            @checked(old('remember') || str_contains((string) session('url.intended'), '/mantenimiento/'))
                         >
 
                         <label for="remember_me" class="form-check-label">

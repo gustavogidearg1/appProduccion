@@ -19,6 +19,19 @@ class ChecklistMantenimiento
     public const DIAS_AVISO = 30;
 
     // Valida y ordena los ítems que llegan del editor. No inventa datos: la ayuda vacía queda vacía.
+    // Fallas frecuentes del ítem: botones que ve el operador al marcar "Mal" (siempre se suma "Otro").
+    public static function normalizarFallas($fallas): array
+    {
+        $lista = is_array($fallas) ? $fallas : preg_split('/\r\n|\r|\n/', (string) $fallas);
+        $salida = [];
+        foreach ($lista as $f) {
+            $f = Str::limit(trim(preg_replace('/\s+/u', ' ', (string) $f)), 60, '');
+            if ($f === '' || Str::lower($f) === 'otro') continue;
+            if (!in_array(Str::lower($f), array_map([Str::class, 'lower'], $salida), true)) $salida[] = $f;
+        }
+        return array_slice($salida, 0, 12);
+    }
+
     public static function normalizarItems(array $filas): array
     {
         $items = []; $claves = [];
@@ -40,6 +53,7 @@ class ChecklistMantenimiento
                 'min' => $tipo === 'medicion' ? $min : null, 'max' => $tipo === 'medicion' ? $max : null,
                 'ayuda_que' => trim((string) ($f['ayuda_que'] ?? '')), 'ayuda_porque' => trim((string) ($f['ayuda_porque'] ?? '')),
                 'ayuda_fuente' => trim((string) ($f['ayuda_fuente'] ?? '')),
+                'fallas' => $tipo === 'ok_nook' ? self::normalizarFallas($f['fallas'] ?? []) : [],
             ];
         }
         return $items;

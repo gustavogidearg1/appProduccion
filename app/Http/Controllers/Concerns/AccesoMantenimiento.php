@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 // Reglas comunes del módulo de mantenimiento: empresa del usuario, permiso de supervisor
-// (sector Mantenimiento o administrador), control de versión e historial de auditoría.
+// (sector Mantenimiento o Administrador de Club Comofra, o rol administrador), control de versión e historial de auditoría.
 trait AccesoMantenimiento
 {
     protected function empresa(Request $q): int
@@ -21,7 +21,7 @@ trait AccesoMantenimiento
     {
         $this->empresa($q);
         if ($q->user()->administraAvancesGlobales()) return true;
-        return $q->user()->sectors->contains(fn ($s) => $s->active && $s->pivot->active && $s->company_id == $q->user()->company_id && (in_array(Str::slug($s->code ?? ''), ['mant', 'mantenimiento']) || Str::slug($s->name) === 'mantenimiento'));
+        return $q->user()->sectors->contains(fn ($s) => $s->active && $s->pivot->active && $s->company_id == $q->user()->company_id && (in_array(Str::slug($s->code ?? ''), ['mant', 'mantenimiento', 'adm', 'administrador']) || in_array(Str::slug($s->name), ['mantenimiento', 'administrador'], true)));
     }
 
     protected function escritura(Request $q): void

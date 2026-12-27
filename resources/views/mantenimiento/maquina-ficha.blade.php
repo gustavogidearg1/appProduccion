@@ -14,6 +14,22 @@
 <dt class="col-5">Horómetro</dt><dd class="col-7">{{ $m->horometro !== null ? number_format($m->horometro,1,',','.').' h ('.$m->horometro_fecha.')' : 'sin dato' }}</dd>
 </dl>
 @include('mantenimiento.ayuda',['que'=>'Ficha técnica de la máquina.','porque'=>'Identifica el equipo en registros, órdenes y auditorías (ISO 9001, 7.1.3 Infraestructura).'])
+@if($editar)
+<div class="border-top mt-3 pt-3">
+<h3 class="h6"><i class="bi bi-qr-code"></i> Código QR para el celular</h3>
+@if($m->qr_token)
+<p class="small mb-2">Tiene QR. Al escanearlo, el operador entra directo al control de este equipo.</p>
+<div class="d-flex flex-wrap gap-2">
+<a class="btn btn-sm btn-primary" target="_blank" href="{{ route('mantenimiento.qr.etiquetas',['maquina'=>$m->id]) }}">Imprimir etiqueta</a>
+<form method="post" action="{{ route('mantenimiento.qr.generar',$m->id) }}" onsubmit="return confirm('La etiqueta que ya está pegada dejará de funcionar. ¿Generar un QR nuevo?')">@csrf<button class="btn btn-sm btn-outline-secondary">Generar uno nuevo</button></form>
+<form method="post" action="{{ route('mantenimiento.qr.quitar',$m->id) }}" onsubmit="return confirm('¿Quitar el QR? La etiqueta pegada dejará de funcionar.')">@csrf<button class="btn btn-sm btn-outline-danger">Quitar QR</button></form>
+</div>
+@else
+<p class="small mb-2">Sin QR. Generalo si el operador hace un control de este equipo desde el celular (autoelevador, camioneta, cualquier equipo con checklist).</p>
+<form method="post" action="{{ route('mantenimiento.qr.generar',$m->id) }}">@csrf<button class="btn btn-sm btn-primary">Generar QR</button></form>
+@endif
+</div>
+@endif
 </div></div></div>
 <div class="col-lg-6"><div class="card h-100"><div class="card-body">
 <h2 class="h5">Controles con checklist</h2>
