@@ -143,13 +143,15 @@ class MantenimientoControlController extends Controller
         try {
             $orden = DB::transaction(function () use ($q, $m, $d, $e, $frenar, $puedeFrenar, $ruta) {
                 $detalle = $d['descripcion'].($frenar && $puedeFrenar ? "\nEl operador frenó el equipo." : '');
-                $id = DB::table('mantenimiento_ordenes')->insertGetId(['company_id' => $e, 'maquina_id' => $m->id, 'titulo' => mb_substr('Aviso de falla · '.$m->numero.' · '.$d['descripcion'], 0, 255), 'descripcion' => $detalle, 'prioridad' => $frenar ? 'alta' : 'media', 'estado' => 'pendiente', 'autor_id' => $q->user()->id, 'autor_nombre' => $q->user()->name, 'created_at' => now(), 'updated_at' => now()]);
+                $id = DB::table('mantenimiento_ordenes')->insertGetId(['company_id' => $e, 'maquina_id' => $m->id, 'titulo' => mb_substr('Aviso de falla · '.$m->numero.' · '.$d['descripcion'], 0, 255), 'descripcion' => $detalle, 'prioridad' => $frenar ? 'alta' : 'media', 'tipo' => 'correctiva', 'estado' => 'pendiente', 'autor_id' => $q->user()->id, 'autor_nombre' => $q->user()->name, 'created_at' => now(), 'updated_at' => now()]);
                 DB::table('mantenimiento_movimientos')->insert(['orden_id' => $id, 'accion' => 'creada', 'detalle' => $detalle, 'fecha' => today()->toDateString(), 'autor_id' => $q->user()->id, 'autor_nombre' => $q->user()->name, 'created_at' => now(), 'updated_at' => now()]);
                 if ($ruta) DB::table('mantenimiento_fotos')->insert(['orden_id' => $id, 'tipo' => 'inicio', 'ruta' => $ruta, 'autor_id' => $q->user()->id, 'autor_nombre' => $q->user()->name, 'created_at' => now(), 'updated_at' => now()]);
                 if ($frenar && $puedeFrenar) {
                     $mq = $this->equipo($q, $m->id, true);
                     if (!$mq->bloqueo) {
                         DB::table('mantenimiento_maquinas')->where('id', $m->id)->update(['bloqueo' => 'frenada', 'bloqueo_desde' => now(), 'bloqueo_motivo' => mb_substr('Aviso de falla OT-'.$id.': '.$d['descripcion'], 0, 2000), 'updated_at' => now()]);
+                        // La parada del equipo empieza cuando se frena: queda registrada en la orden.
+                        DB::table('mantenimiento_ordenes')->where('id', $id)->update(['equipo_parado' => true, 'parada_inicio' => now()]);
                         $this->historial($q, 'maquina', $m->id, 'frenada', 'Aviso de falla OT-'.$id);
                     }
                 }
@@ -450,7 +452,7 @@ class MantenimientoControlController extends Controller
                     $c = DB::table('mantenimiento_checklists')->find($x->checklist_id);
                     $detalle = "Control «{$c->nombre}» del ".$q->input('fecha')." por ".$q->user()->name." (control #{$id}).\nÍtems No OK:\n"
                         .collect($noOk)->map(fn ($n) => '- '.$n['item']['texto'].': '.$n['obs'])->implode("\n").($frenar ? "\nEl operador frenó el equipo." : '');
-                    $orden = DB::table('mantenimiento_ordenes')->insertGetId(['company_id' => $x->company_id, 'maquina_id' => $x->maquina_id, 'titulo' => mb_substr('No OK en '.$c->nombre.' · '.$m->numero, 0, 255), 'descripcion' => $detalle, 'prioridad' => 'alta', 'estado' => 'pendiente', 'autor_id' => $q->user()->id, 'autor_nombre' => $q->user()->name, 'ejecucion_id' => $id, 'respuesta_id' => count($noOk) === 1 ? DB::table('mantenimiento_ejecucion_respuestas')->where('ejecucion_id', $id)->where('item_clave', $noOk[0]['item']['clave'])->value('id') : null, 'created_at' => now(), 'updated_at' => now()]);
+                    $orden = DB::table('mantenimiento_ordenes')->insertGetId(['company_id' => $x->company_id, 'maquina_id' => $x->maquina_id, 'titulo' => mb_substr('No OK en '.$c->nombre.' · '.$m->numero, 0, 255), 'descripcion' => $detalle, 'prioridad' => 'alta', 'tipo' => 'correctiva', 'estado' => 'pendiente', 'autor_id' => $q->user()->id, 'autor_nombre' => $q->user()->name, 'ejecucion_id' => $id, 'equipo_parado' => $frenar && !$m->bloqueo ? true : null, 'parada_inicio' => $frenar && !$m->bloqueo ? now() : null, 'respuesta_id' => count($noOk) === 1 ? DB::table('mantenimiento_ejecucion_respuestas')->where('ejecucion_id', $id)->where('item_clave', $noOk[0]['item']['clave'])->value('id') : null, 'created_at' => now(), 'updated_at' => now()]);
                     DB::table('mantenimiento_movimientos')->insert(['orden_id' => $orden, 'accion' => 'creada', 'detalle' => $detalle, 'fecha' => today()->toDateString(), 'autor_id' => $q->user()->id, 'autor_nombre' => $q->user()->name, 'created_at' => now(), 'updated_at' => now()]);
                     DB::table('mantenimiento_ejecucion_respuestas')->where('ejecucion_id', $id)->where('respuesta', 'no_ok')->update(['orden_id' => $orden]);
                 }

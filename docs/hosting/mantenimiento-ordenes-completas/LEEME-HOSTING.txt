@@ -1,0 +1,40 @@
+﻿PAQUETE: MANTENIMIENTO FASE 2 - ORDEN DE TRABAJO COMPLETA
+
+QUÉ AGREGA
+En cada orden de trabajo (Panel de mantenimiento › Hallazgos y órdenes › la orden):
+- Tipo de trabajo: correctiva, preventiva o mejora.
+- Parada del equipo: desde cuándo y hasta cuándo estuvo parado, con las horas calculadas.
+  Si el operador frenó el equipo (control con "No usar el equipo" o aviso de falla), la orden
+  ya nace con la parada iniciada.
+- Repuestos usados como lista (repuesto, código opcional, cantidad y unidad). Un repuesto cargado
+  por error se quita con motivo y queda en el historial.
+- Horas-hombre: se suman las de cada intervención.
+- Cierre: al marcar "Trabajo realizado" se pide la causa de la falla (hay "Sin determinar" para no
+  inventar), qué la provocó y qué hacer para que no se repita; si el equipo figura parado, cuándo
+  volvió a funcionar.
+- Informe para imprimir o guardar en PDF de la orden.
+Las órdenes existentes no cambian: sus datos nuevos quedan como "sin dato".
+
+ORDEN DE SUBIDA
+Este paquete incluye la versión más nueva de MantenimientoControlController.php (ya trae el cambio
+del paquete "mantenimiento-movil-ajuste-qr"). Requiere haber subido antes "mantenimiento-movil".
+No hay clases nuevas: no hace falta autoload.
+
+PASOS
+1. Copia de seguridad de los archivos que se reemplazan (ver lista en el ZIP).
+2. phpMyAdmin › base comofras_appprod_verif › pestaña SQL › pegar y ejecutar
+   01-estructura-ordenes-completas.sql. La consulta final debe mostrar:
+   columnas 8 · tabla 1 · motor InnoDB · migracion 1.
+3. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+4. Verificar: abrir una orden abierta. Se ven los bloques "Parada del equipo" y "Repuestos usados",
+   y el botón "Informe para imprimir".
+
+ARCHIVOS DEL ZIP
+app/Http/Controllers/MantenimientoController.php
+app/Http/Controllers/MantenimientoControlController.php
+routes/mantenimiento.php
+resources/views/mantenimiento/orden.blade.php
+resources/views/mantenimiento/orden-informe.blade.php   (nuevo)
+resources/views/mantenimiento/orden-form.blade.php
+resources/views/mantenimiento/ordenes.blade.php
+database/migrations/2026_12_28_100000_mantenimiento_ordenes_completas.php   (nuevo, para el registro)

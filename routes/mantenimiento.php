@@ -24,6 +24,10 @@ Route::middleware('auth')->prefix('mantenimiento')->name('mantenimiento.')->grou
     Route::get('/ordenes/{id}/fotos/{foto}', [M::class,'foto'])->whereNumber(['id','foto'])->name('ordenes.foto');
     Route::get('/ordenes/{id}', [M::class,'orden'])->whereNumber('id')->name('ordenes.ver');
     Route::post('/ordenes/{id}', [M::class,'ordenActualizar'])->whereNumber('id')->name('ordenes.actualizar');
+    Route::get('/ordenes/{id}/informe', [M::class,'ordenInforme'])->whereNumber('id')->name('ordenes.informe');
+    Route::post('/ordenes/{id}/parada', [M::class,'ordenParada'])->whereNumber('id')->name('ordenes.parada');
+    Route::post('/ordenes/{id}/repuestos', [M::class,'ordenRepuesto'])->whereNumber('id')->name('ordenes.repuestos');
+    Route::post('/ordenes/{id}/repuestos/{repuesto}/quitar', [M::class,'ordenRepuestoQuitar'])->whereNumber(['id','repuesto'])->name('ordenes.repuestos.quitar');
     // Fase 1: configuración, controles con checklist, operadores y documentos.
     Route::get('/configuracion', [MC::class,'index'])->name('config');
     Route::post('/configuracion/tipos-maquina/{id?}', [MC::class,'tipoMaquinaGuardar'])->whereNumber('id')->name('config.tipos-maquina');

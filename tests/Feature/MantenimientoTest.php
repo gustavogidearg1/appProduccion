@@ -17,6 +17,7 @@ class MantenimientoTest extends TestCase {
   (require database_path('migrations/2026_11_14_130000_add_liberacion_mantenimiento.php'))->up();
   (require database_path('migrations/2026_12_26_100000_mantenimiento_fase1.php'))->up();
   (require database_path('migrations/2026_12_27_100000_mantenimiento_controles_movil.php'))->up();
+  (require database_path('migrations/2026_12_28_100000_mantenimiento_ordenes_completas.php'))->up();
   Schema::connection('club_comofra')->create('users',function($t){$t->id();$t->string('name');$t->string('email')->nullable();$t->boolean('activo');$t->unsignedBigInteger('company_id');});
   $u=new MantenimientoAdminPrueba; $u->forceFill(['id'=>1,'name'=>'Prueba','activo'=>true,'company_id'=>1]); $this->actingAs($u);
  }
@@ -55,7 +56,7 @@ class MantenimientoTest extends TestCase {
  public function test_orden_con_historial_y_cierre(): void {
   $this->post('/mantenimiento/ordenes',['titulo'=>'Falla motor','descripcion'=>'No enciende','prioridad'=>'alta'])->assertRedirect();
   $id=DB::table('mantenimiento_ordenes')->value('id');
-  $data=['detalle'=>'Trabajo registrado','fecha'=>today()->toDateString()];
+  $data=['detalle'=>'Trabajo registrado','fecha'=>today()->toDateString(),'causa_categoria'=>'desgaste'];
   $this->post("/mantenimiento/ordenes/$id",$data+['accion'=>'finalizar','version'=>1])->assertSessionHasErrors('fecha');
   $this->post("/mantenimiento/ordenes/$id",$data+['accion'=>'iniciar','version'=>1])->assertRedirect();
   $this->post("/mantenimiento/ordenes/$id",$data+['accion'=>'finalizar','version'=>2])->assertRedirect();
@@ -67,7 +68,7 @@ class MantenimientoTest extends TestCase {
  public function test_liberacion_exige_prueba_y_permisos_conservando_historia(): void {
   $this->post('/mantenimiento/ordenes',['titulo'=>'Prensa','descripcion'=>'Falla','prioridad'=>'alta'])->assertRedirect();
   $id=DB::table('mantenimiento_ordenes')->value('id');$url="/mantenimiento/ordenes/$id";
-  $d=['detalle'=>'Trabajo registrado','fecha'=>today()->toDateString()];
+  $d=['detalle'=>'Trabajo registrado','fecha'=>today()->toDateString(),'causa_categoria'=>'sin_determinar'];
   $this->post($url,$d+['accion'=>'iniciar','version'=>1])->assertSessionHasNoErrors();
   $this->post($url,$d+['accion'=>'finalizar','version'=>2])->assertSessionHasNoErrors();
   $this->assertSame('pendiente',DB::table('mantenimiento_ordenes')->value('estado_liberacion'));
@@ -97,7 +98,7 @@ class MantenimientoTest extends TestCase {
   \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\MantenimientoAsignado::class,fn($m)=>$m->hasTo('responsable@example.com') && $m->hasCc('autor@example.com'));
   $foto=DB::table('mantenimiento_fotos')->first();
   $this->get("/mantenimiento/ordenes/$id/fotos/$foto->id")->assertOk();
-  $base=['fecha'=>today()->toDateString(),'detalle'=>'Cambio registrado'];
+  $base=['fecha'=>today()->toDateString(),'detalle'=>'Cambio registrado','causa_categoria'=>'rotura'];
   $this->post("/mantenimiento/ordenes/$id",$base+['accion'=>'editar','version'=>1,'titulo'=>'Motor corregido','descripcion'=>'Detalle corregido','prioridad'=>'media'])->assertSessionHasNoErrors();
   $this->assertSame('Motor corregido',DB::table('mantenimiento_ordenes')->value('titulo'));
   $this->post("/mantenimiento/ordenes/$id",$base+['accion'=>'iniciar','version'=>2])->assertSessionHasNoErrors();
@@ -108,5 +109,45 @@ class MantenimientoTest extends TestCase {
   $this->assertSame('anulada',DB::table('mantenimiento_ordenes')->value('estado'));
   DB::table('mantenimiento_ordenes')->where('id',$id)->update(['company_id'=>2]);
   $this->get("/mantenimiento/ordenes/$id/fotos/$foto->id")->assertNotFound();
+ }
+ public function test_orden_completa_parada_repuestos_causa_e_informe(): void {
+  $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-28 15:00:00'));
+  $this->post('/mantenimiento/maquinas',['numero'=>'A1','nombre'=>'Autoelevador','grado'=>1,'estado'=>'activa'])->assertRedirect();
+  $maq=DB::table('mantenimiento_maquinas')->value('id');
+  $this->post('/mantenimiento/ordenes',['maquina_id'=>$maq,'titulo'=>'Pierde aceite','descripcion'=>'Mancha bajo el mástil','prioridad'=>'alta','tipo'=>'correctiva'])->assertSessionHasNoErrors();
+  $id=DB::table('mantenimiento_ordenes')->value('id'); $url="/mantenimiento/ordenes/$id";
+  $this->assertSame('correctiva',DB::table('mantenimiento_ordenes')->value('tipo'));
+  $this->get($url)->assertOk()->assertSee('Parada del equipo')->assertSee('Sin dato');
+  // Parada: no se aceptan fechas futuras ni fin antes del inicio.
+  $this->post("$url/parada",['version'=>1,'equipo_parado'=>1,'parada_inicio'=>'2026-12-29T08:00'])->assertSessionHasErrors('parada_inicio');
+  $this->post("$url/parada",['version'=>1,'equipo_parado'=>1,'parada_inicio'=>'2026-12-28T08:00','parada_fin'=>'2026-12-28T07:00'])->assertSessionHasErrors('parada_fin');
+  $this->post("$url/parada",['version'=>1,'equipo_parado'=>1,'parada_inicio'=>'2026-12-28T08:00'])->assertSessionHasNoErrors();
+  $this->assertSame('2026-12-28 08:00:00',DB::table('mantenimiento_ordenes')->value('parada_inicio'));
+  // Repuestos: se agregan y se quitan con motivo, sin borrarse.
+  $this->post("$url/repuestos",['descripcion'=>'Retén hidráulico','codigo'=>'RH-40','cantidad'=>2,'unidad'=>'u','fecha'=>'2026-12-28'])->assertSessionHasNoErrors();
+  $this->post("$url/repuestos",['descripcion'=>'Aceite hidráulico','cantidad'=>4.5,'unidad'=>'l','fecha'=>'2026-12-28'])->assertSessionHasNoErrors();
+  $this->post("$url/repuestos",['descripcion'=>'','cantidad'=>0,'unidad'=>'u','fecha'=>'2026-12-28'])->assertSessionHasErrors(['descripcion','cantidad']);
+  $r=DB::table('mantenimiento_orden_repuestos')->where('descripcion','Aceite hidráulico')->value('id');
+  $this->post("$url/repuestos/$r/quitar",[])->assertSessionHasErrors('motivo');
+  $this->post("$url/repuestos/$r/quitar",['motivo'=>'Se cargó por error'])->assertSessionHasNoErrors();
+  $this->assertSame(2,DB::table('mantenimiento_orden_repuestos')->count());
+  $this->assertSame(1,DB::table('mantenimiento_orden_repuestos')->whereNull('anulado_en')->count());
+  // Trabajo con horas-hombre y cierre: exige causa y el fin de la parada.
+  $base=['fecha'=>'2026-12-28','detalle'=>'Se cambió el retén del cilindro'];
+  $this->post($url,$base+['accion'=>'iniciar','version'=>2])->assertSessionHasNoErrors();
+  $this->post($url,$base+['accion'=>'nota','version'=>3,'horas'=>2.5])->assertSessionHasNoErrors();
+  $this->post($url,$base+['accion'=>'finalizar','version'=>4,'horas'=>1])->assertSessionHasErrors('causa_categoria');
+  $this->post($url,$base+['accion'=>'finalizar','version'=>4,'causa_categoria'=>'desgaste'])->assertSessionHasErrors('parada_fin');
+  $this->post($url,$base+['accion'=>'finalizar','version'=>4,'causa_categoria'=>'desgaste','parada_fin'=>'2026-12-28T06:00'])->assertSessionHasErrors('parada_fin');
+  $this->post($url,$base+['accion'=>'finalizar','version'=>4,'horas'=>1,'causa_categoria'=>'desgaste','causa_detalle'=>'Retén vencido','accion_preventiva'=>'Revisar retenes cada 500 h','parada_fin'=>'2026-12-28T14:30'])->assertSessionHasNoErrors();
+  $o=DB::table('mantenimiento_ordenes')->find($id);
+  $this->assertSame(['finalizada','desgaste','Se cambió el retén del cilindro','2026-12-28 14:30:00'],[$o->estado,$o->causa_categoria,$o->solucion,$o->parada_fin]);
+  $this->assertSame(6.5,\App\Http\Controllers\MantenimientoController::horasParada($o));
+  $this->get($url)->assertOk()->assertSee('6,5 h')->assertSee('3,5 h')->assertSee('Retén hidráulico')->assertSee('Desgaste normal por uso')->assertSee('Revisar retenes cada 500 h');
+  $this->get("$url/informe")->assertOk()->assertSee('OT-'.$id)->assertSee('RH-40')->assertSee('Retén vencido')->assertSee('quitado: Se cargó por error');
+  // Liberada, la orden ya no admite repuestos ni cambios de parada.
+  $this->post($url,$base+['accion'=>'liberar','version'=>5,'prueba_funcionamiento'=>'Sin pérdidas tras 30 min bajo carga'])->assertSessionHasNoErrors();
+  $this->post("$url/repuestos",['descripcion'=>'Otro','cantidad'=>1,'unidad'=>'u','fecha'=>'2026-12-28'])->assertSessionHasErrors('accion');
+  $this->travelBack();
  }
 }

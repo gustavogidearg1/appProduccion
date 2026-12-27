@@ -13,6 +13,30 @@ use Illuminate\Validation\{Rule, ValidationException};
 
 class MantenimientoController extends Controller
 {
+    public const TIPOS_ORDEN = ['correctiva' => 'Correctiva (reparar una falla)', 'preventiva' => 'Preventiva (plan o revisión)', 'mejora' => 'Mejora'];
+    // Causas para cerrar una orden. "Sin determinar" existe para no inventar una causa que no se sabe.
+    public const CAUSAS = [
+        'desgaste' => 'Desgaste normal por uso',
+        'falta_mantenimiento' => 'Falta de mantenimiento o lubricación',
+        'mal_uso' => 'Mal uso u operación incorrecta',
+        'rotura' => 'Rotura o golpe',
+        'electrica' => 'Falla eléctrica o electrónica',
+        'hidraulica' => 'Falla hidráulica o neumática',
+        'ajuste' => 'Desajuste o falta de calibración',
+        'repuesto' => 'Defecto de fabricación o de un repuesto',
+        'externa' => 'Causa externa (energía, clima, terceros)',
+        'sin_determinar' => 'Sin determinar',
+    ];
+    public const UNIDADES = ['u' => 'unidad', 'juego' => 'juego', 'm' => 'metro', 'kg' => 'kg', 'l' => 'litro'];
+
+    /** Horas que el equipo estuvo (o lleva) parado; null si no hubo parada registrada. */
+    public static function horasParada($o): ?float
+    {
+        if (!$o->equipo_parado || !$o->parada_inicio) return null;
+        $fin = $o->parada_fin ? CarbonImmutable::parse($o->parada_fin) : CarbonImmutable::now();
+        return round(max(0, CarbonImmutable::parse($o->parada_inicio)->diffInMinutes($fin, false)) / 60, 1);
+    }
+
     private function empresa(Request $q): int
     {
         abort_unless($q->user()->activo && $q->user()->company_id, 403);
@@ -198,7 +222,8 @@ class MantenimientoController extends Controller
     {
         $this->validarFotos($q);
         $empresa=$this->empresa($q);
-        $d=$q->validate(['maquina_id'=>'nullable|integer','titulo'=>'required|string|max:255','descripcion'=>'required|string|max:10000','prioridad'=>['required',Rule::in(['alta','media','baja'])],'responsable_id'=>'nullable|integer','fecha_compromiso'=>'nullable|date_format:Y-m-d']);
+        $d=$q->validate(['maquina_id'=>'nullable|integer','titulo'=>'required|string|max:255','descripcion'=>'required|string|max:10000','prioridad'=>['required',Rule::in(['alta','media','baja'])],'tipo'=>['nullable',Rule::in(array_keys(self::TIPOS_ORDEN))],'responsable_id'=>'nullable|integer','fecha_compromiso'=>'nullable|date_format:Y-m-d']);
+        $d['tipo']=$d['tipo'] ?? 'correctiva';
         if (!empty($d['maquina_id'])) $this->equipo($q,(int)$d['maquina_id']); else $d['maquina_id']=null;
         $u=$this->responsable($q); $d['responsable_id']=$u?->id; $d['responsable_nombre']=$u?->name;
         $id=DB::transaction(function () use ($q,$d,$empresa) {
@@ -215,9 +240,70 @@ class MantenimientoController extends Controller
     public function orden(Request $q, int $id)
     {
         $o=$this->buscarOrden($q,$id); $m=$o->maquina_id ? $this->equipo($q,$o->maquina_id) : null; $gestionar=$this->puedeEditar($q); $editar=$gestionar || (int)$o->responsable_id===(int)$q->user()->id; $usuarios=$this->responsables($q);
-        $movimientos=DB::table('mantenimiento_movimientos')->where('orden_id',$id)->orderByDesc('id')->get();
-        $fotos=DB::table('mantenimiento_fotos')->where('orden_id',$id)->orderBy('id')->get();
-        return view('mantenimiento.orden',compact('o','m','editar','gestionar','usuarios','movimientos','fotos'));
+        [$movimientos,$fotos,$repuestos]=$this->detalleOrden($id);
+        $horasHombre=$movimientos->sum(fn ($v) => (float) $v->horas); $paradaHoras=self::horasParada($o);
+        $trabajar=$editar && $o->estado!=='anulada' && $o->estado_liberacion!=='liberada';
+        return view('mantenimiento.orden',compact('o','m','editar','gestionar','usuarios','movimientos','fotos','repuestos','horasHombre','paradaHoras','trabajar'));
+    }
+    private function detalleOrden(int $id): array
+    {
+        return [DB::table('mantenimiento_movimientos')->where('orden_id',$id)->orderByDesc('id')->get(),
+            DB::table('mantenimiento_fotos')->where('orden_id',$id)->orderBy('id')->get(),
+            DB::table('mantenimiento_orden_repuestos')->where('orden_id',$id)->orderBy('id')->get()];
+    }
+    public function ordenInforme(Request $q, int $id)
+    {
+        $o=$this->buscarOrden($q,$id); $m=$o->maquina_id ? $this->equipo($q,$o->maquina_id) : null;
+        [$movimientos,,$repuestos]=$this->detalleOrden($id);
+        $horasHombre=$movimientos->sum(fn ($v) => (float) $v->horas); $paradaHoras=self::horasParada($o);
+        return view('mantenimiento.orden-informe',compact('o','m','movimientos','repuestos','horasHombre','paradaHoras'));
+    }
+    /** Trabajan la orden el supervisor o su responsable, mientras siga abierta o esperando liberación. */
+    private function ordenParaTrabajar(Request $q, int $id, bool $lock=false)
+    {
+        $o=$this->buscarOrden($q,$id,$lock);
+        abort_unless($this->puedeEditar($q) || (int)$o->responsable_id===(int)$q->user()->id,403);
+        if ($o->estado==='anulada' || $o->estado_liberacion==='liberada') throw ValidationException::withMessages(['accion'=>'La orden está cerrada. Reabrila para modificarla.']);
+        return $o;
+    }
+    public function ordenParada(Request $q, int $id)
+    {
+        $this->ordenParaTrabajar($q,$id);
+        $d=$q->validate(['version'=>'required','equipo_parado'=>'required|boolean','parada_inicio'=>'exclude_unless:equipo_parado,1|required|date_format:Y-m-d\TH:i|before_or_equal:now','parada_fin'=>'exclude_unless:equipo_parado,1|nullable|date_format:Y-m-d\TH:i|after_or_equal:parada_inicio|before_or_equal:now','detalle'=>'nullable|string|max:2000'],
+            ['parada_inicio.required'=>'Indicá desde cuándo está parado el equipo.','parada_fin.after_or_equal'=>'El fin de la parada no puede ser anterior al inicio.','before_or_equal'=>'No se pueden cargar fechas futuras.']);
+        DB::transaction(function () use ($q,$id,$d) {
+            $o=$this->ordenParaTrabajar($q,$id,true); $this->version($q,$o);
+            $parado=(bool)$d['equipo_parado'];
+            $c=['equipo_parado'=>$parado,'parada_inicio'=>$parado ? str_replace('T',' ',$d['parada_inicio']).':00' : null,'parada_fin'=>$parado && !empty($d['parada_fin']) ? str_replace('T',' ',$d['parada_fin']).':00' : null];
+            DB::table('mantenimiento_ordenes')->where('id',$id)->update($c+['version'=>$o->version+1,'updated_at'=>now()]);
+            $texto=$parado ? 'Equipo parado desde '.substr($c['parada_inicio'],0,16).($c['parada_fin'] ? ' hasta '.substr($c['parada_fin'],0,16).' ('.self::horasParada((object)$c).' h)' : ' (sigue parado)') : 'El equipo no quedó parado.';
+            $this->movimiento($q,$id,'parada',$texto.(!empty($d['detalle']) ? "\n".$d['detalle'] : ''),today()->toDateString());
+        });
+        return back()->with('success','Parada del equipo guardada.');
+    }
+    public function ordenRepuesto(Request $q, int $id)
+    {
+        $this->ordenParaTrabajar($q,$id);
+        $d=$q->validate(['codigo'=>'nullable|string|max:60','descripcion'=>'required|string|max:255','cantidad'=>'required|numeric|min:0.01|max:99999999','unidad'=>['required',Rule::in(array_keys(self::UNIDADES))],'fecha'=>'required|date_format:Y-m-d|before_or_equal:today'],
+            ['descripcion.required'=>'Indicá qué repuesto se usó.','cantidad.min'=>'La cantidad tiene que ser mayor que cero.']);
+        DB::transaction(function () use ($q,$id,$d) {
+            $this->ordenParaTrabajar($q,$id,true);
+            DB::table('mantenimiento_orden_repuestos')->insert($d+['orden_id'=>$id,'autor_id'=>$q->user()->id,'autor_nombre'=>$q->user()->name,'created_at'=>now(),'updated_at'=>now()]);
+            $this->movimiento($q,$id,'repuesto','Repuesto: '.rtrim(rtrim(number_format((float)$d['cantidad'],2,',',''),'0'),',').' '.$d['unidad'].' · '.$d['descripcion'].(!empty($d['codigo']) ? ' (código '.$d['codigo'].')' : ''),$d['fecha']);
+        });
+        return back()->with('success','Repuesto agregado.');
+    }
+    public function ordenRepuestoQuitar(Request $q, int $id, int $repuesto)
+    {
+        $this->ordenParaTrabajar($q,$id);
+        $d=$q->validate(['motivo'=>'required|string|min:3|max:2000'],['motivo.required'=>'Escribí por qué se quita el repuesto.']);
+        DB::transaction(function () use ($q,$id,$repuesto,$d) {
+            $this->ordenParaTrabajar($q,$id,true);
+            $r=DB::table('mantenimiento_orden_repuestos')->where('orden_id',$id)->where('id',$repuesto)->whereNull('anulado_en')->lockForUpdate()->first(); abort_unless($r,404);
+            DB::table('mantenimiento_orden_repuestos')->where('id',$repuesto)->update(['anulado_en'=>now(),'anulado_nombre'=>$q->user()->name,'anulado_motivo'=>$d['motivo'],'updated_at'=>now()]);
+            $this->movimiento($q,$id,'repuesto_quitado','Se quitó el repuesto «'.$r->descripcion.'». Motivo: '.$d['motivo'],today()->toDateString());
+        });
+        return back()->with('success','Repuesto quitado. Queda en el historial.');
     }
     private function movimiento(Request $q, int $id, string $accion, string $detalle, string $fecha, array $extra=[]): void
     {
@@ -229,17 +315,29 @@ class MantenimientoController extends Controller
         abort_unless($gestionar || ((int)$orden->responsable_id===(int)$q->user()->id && in_array($q->accion,['nota','iniciar','finalizar'])),403);
         $this->validarFotos($q);
         $d=$q->validate(['accion'=>['required',Rule::in(['editar','planificar','iniciar','finalizar','anular','reabrir','nota','liberar','rechazar'])],'detalle'=>'required|string|min:3|max:10000','fecha'=>'required|date_format:Y-m-d|before_or_equal:today','repuestos'=>'nullable|string|max:10000','horas'=>'nullable|numeric|min:0|max:999999.99','fecha_compromiso'=>'nullable|date_format:Y-m-d','responsable_id'=>'nullable|integer','prueba_funcionamiento'=>'required_if:accion,liberar,rechazar|nullable|string|max:10000']);
-        DB::transaction(function () use ($q,$id,$d) {
-            $o=$this->buscarOrden($q,$id,true); $this->version($q,$o); $a=$d['accion']; $c=[];
+        // Cerrar el trabajo exige la causa; el detalle es el trabajo realizado (la solución).
+        $cierre=$d['accion']==='finalizar' ? $q->validate(['causa_categoria'=>['required',Rule::in(array_keys(self::CAUSAS))],'causa_detalle'=>'nullable|string|max:5000','accion_preventiva'=>'nullable|string|max:5000','parada_fin'=>'nullable|date_format:Y-m-d\TH:i|before_or_equal:now'],
+            ['causa_categoria.required'=>'Elegí la causa de la falla. Si no se sabe, elegí «Sin determinar».','parada_fin.before_or_equal'=>'El fin de la parada no puede ser una fecha futura.']) : [];
+        DB::transaction(function () use ($q,$id,$d,$cierre) {
+            $o=$this->buscarOrden($q,$id,true); $this->version($q,$o); $a=$d['accion']; $c=[]; $extraDetalle='';
             if ($a==='editar') {
                 if ($o->estado==='anulada') throw ValidationException::withMessages(['accion'=>'Reabrí la orden antes de editarla.']);
-                $campos=$q->validate(['titulo'=>'required|string|max:255','descripcion'=>'required|string|max:10000','prioridad'=>['required',Rule::in(['alta','media','baja'])]]);
+                $campos=$q->validate(['titulo'=>'required|string|max:255','descripcion'=>'required|string|max:10000','prioridad'=>['required',Rule::in(['alta','media','baja'])],'tipo'=>['nullable',Rule::in(array_keys(self::TIPOS_ORDEN))]]);
                 $c=$campos;
-                $this->movimiento($q,$id,'valores_anteriores',json_encode(['titulo'=>$o->titulo,'descripcion'=>$o->descripcion,'prioridad'=>$o->prioridad],JSON_UNESCAPED_UNICODE),$d['fecha']);
+                $this->movimiento($q,$id,'valores_anteriores',json_encode(['titulo'=>$o->titulo,'descripcion'=>$o->descripcion,'prioridad'=>$o->prioridad,'tipo'=>$o->tipo],JSON_UNESCAPED_UNICODE),$d['fecha']);
             }
             if ($a==='planificar') { if (!in_array($o->estado,['pendiente','en_proceso'])) throw ValidationException::withMessages(['accion'=>'Reabrí la orden antes de planificarla.']); $u=$this->responsable($q); $c=['responsable_id'=>$u?->id,'responsable_nombre'=>$u?->name,'fecha_compromiso'=>$d['fecha_compromiso']??null]; }
             if ($a==='iniciar') { if ($o->estado!=='pendiente') throw ValidationException::withMessages(['accion'=>'Solo se inicia una orden pendiente.']); $c=['estado'=>'en_proceso','fecha_inicio'=>$d['fecha']]; }
-            if ($a==='finalizar') { if ($o->estado!=='en_proceso' || $d['fecha'] < $o->fecha_inicio) throw ValidationException::withMessages(['fecha'=>'Iniciá la orden primero. El cierre debe ser igual o posterior al inicio.']); $c=['estado'=>'finalizada','fecha_fin'=>$d['fecha'],'estado_liberacion'=>'pendiente','prueba_funcionamiento'=>null,'liberado_en'=>null,'liberado_por'=>null,'liberado_nombre'=>null]; }
+            if ($a==='finalizar') { if ($o->estado!=='en_proceso' || $d['fecha'] < $o->fecha_inicio) throw ValidationException::withMessages(['fecha'=>'Iniciá la orden primero. El cierre debe ser igual o posterior al inicio.']); $c=['estado'=>'finalizada','fecha_fin'=>$d['fecha'],'estado_liberacion'=>'pendiente','prueba_funcionamiento'=>null,'liberado_en'=>null,'liberado_por'=>null,'liberado_nombre'=>null,
+                    'causa_categoria'=>$cierre['causa_categoria'],'causa_detalle'=>$cierre['causa_detalle']??null,'solucion'=>$d['detalle'],'accion_preventiva'=>$cierre['accion_preventiva']??null];
+                if ($o->equipo_parado && !$o->parada_fin) {
+                    if (empty($cierre['parada_fin'])) throw ValidationException::withMessages(['parada_fin'=>'El equipo figura parado: indicá cuándo volvió a funcionar.']);
+                    $fin=str_replace('T',' ',$cierre['parada_fin']).':00';
+                    if ($fin < $o->parada_inicio) throw ValidationException::withMessages(['parada_fin'=>'El fin de la parada no puede ser anterior al inicio ('.substr($o->parada_inicio,0,16).').']);
+                    $c['parada_fin']=$fin;
+                }
+                $extraDetalle="\nCausa: ".self::CAUSAS[$cierre['causa_categoria']].(!empty($cierre['causa_detalle']) ? ' · '.$cierre['causa_detalle'] : '').(!empty($cierre['accion_preventiva']) ? "\nPara que no se repita: ".$cierre['accion_preventiva'] : '');
+            }
             if (in_array($a,['liberar','rechazar'],true)) {
                 if ($o->estado!=='finalizada' || $o->estado_liberacion!=='pendiente') throw ValidationException::withMessages(['accion'=>'Se requiere un trabajo finalizado pendiente de liberación.']);
                 if ($d['fecha'] < $o->fecha_fin) throw ValidationException::withMessages(['fecha'=>'La prueba no puede ser anterior al fin del trabajo.']);
@@ -249,7 +347,7 @@ class MantenimientoController extends Controller
             if ($a==='anular') { if (!in_array($o->estado,['pendiente','en_proceso'])) throw ValidationException::withMessages(['accion'=>'Solo se anulan órdenes abiertas.']); $c=['estado'=>'anulada']; }
             if ($a==='reabrir') { if (!in_array($o->estado,['finalizada','anulada'])) throw ValidationException::withMessages(['accion'=>'La orden ya está abierta.']); $c=['estado'=>'pendiente','fecha_inicio'=>null,'fecha_fin'=>null,'estado_liberacion'=>null,'prueba_funcionamiento'=>null,'liberado_en'=>null,'liberado_por'=>null,'liberado_nombre'=>null]; }
             DB::table('mantenimiento_ordenes')->where('id',$id)->update($c+['version'=>$o->version+1,'updated_at'=>now()]);
-            $this->movimiento($q,$id,$a,$d['detalle'].(in_array($a,['liberar','rechazar'],true) ? "\nPrueba y resultado: {$d['prueba_funcionamiento']}" : ''),$d['fecha'],['repuestos'=>$d['repuestos']??null,'horas'=>$d['horas']??null]);
+            $this->movimiento($q,$id,$a,$d['detalle'].$extraDetalle.(in_array($a,['liberar','rechazar'],true) ? "\nPrueba y resultado: {$d['prueba_funcionamiento']}" : ''),$d['fecha'],['repuestos'=>$d['repuestos']??null,'horas'=>$d['horas']??null]);
         });
         $this->guardarFotos($q,$id,$q->accion==='finalizar' ? 'final' : 'inicio');
         $respuesta=back()->with('success','Seguimiento guardado.');

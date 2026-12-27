@@ -28,7 +28,7 @@ class MantenimientoFase1Test extends TestCase
         parent::setUp();
         config(['database.default' => 'sqlite', 'database.connections.sqlite' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true], 'database.connections.club_comofra' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''], 'session.driver' => 'array', 'hallazgos.copias' => ['mant@example.com']]);
         DB::purge('sqlite'); DB::purge('club_comofra');
-        foreach (['2026_11_13_230000_create_mantenimiento', '2026_11_14_000000_create_mantenimiento_fotos', '2026_11_14_130000_add_liberacion_mantenimiento', '2026_12_26_100000_mantenimiento_fase1', '2026_12_27_100000_mantenimiento_controles_movil'] as $m) (require database_path("migrations/$m.php"))->up();
+        foreach (['2026_11_13_230000_create_mantenimiento', '2026_11_14_000000_create_mantenimiento_fotos', '2026_11_14_130000_add_liberacion_mantenimiento', '2026_12_26_100000_mantenimiento_fase1', '2026_12_27_100000_mantenimiento_controles_movil', '2026_12_28_100000_mantenimiento_ordenes_completas'] as $m) (require database_path("migrations/$m.php"))->up();
         Schema::connection('club_comofra')->create('users', function ($t) { $t->id(); $t->string('name'); $t->string('email')->nullable(); $t->boolean('activo'); $t->unsignedBigInteger('company_id'); });
         DB::connection('club_comofra')->table('users')->insert([['id' => 1, 'name' => 'Supervisor', 'activo' => true, 'company_id' => 1], ['id' => 2, 'name' => 'Operador Uno', 'activo' => true, 'company_id' => 1], ['id' => 3, 'name' => 'Otra empresa', 'activo' => true, 'company_id' => 2]]);
         $this->supervisor = new MantenimientoFase1Supervisor; $this->supervisor->forceFill(['id' => 1, 'name' => 'Supervisor', 'activo' => true, 'company_id' => 1]);
@@ -307,6 +307,10 @@ class MantenimientoFase1Test extends TestCase
         $this->post('/mantenimiento/avisos', ['maquina_id' => $m, 'descripcion' => 'No frena', 'frenar' => 1])->assertRedirect('/mantenimiento/controles');
         $this->assertSame('frenada', DB::table('mantenimiento_maquinas')->value('bloqueo'));
         $this->assertSame(['alta', 'alta'], DB::table('mantenimiento_ordenes')->orderBy('id')->pluck('prioridad')->all());
+        // La orden del equipo frenado ya trae la parada iniciada; la que no frenó queda sin dato.
+        $this->assertSame([null, 1], DB::table('mantenimiento_ordenes')->orderBy('id')->pluck('equipo_parado')->map(fn ($v) => $v === null ? null : (int) $v)->all());
+        $this->assertNotNull(DB::table('mantenimiento_ordenes')->orderByDesc('id')->value('parada_inicio'));
+        $this->assertSame(['correctiva', 'correctiva'], DB::table('mantenimiento_ordenes')->orderBy('id')->pluck('tipo')->all());
         $this->post('/mantenimiento/avisos', ['maquina_id' => $m, 'descripcion' => ''])->assertSessionHasErrors('descripcion');
     }
 

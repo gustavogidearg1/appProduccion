@@ -68,6 +68,15 @@
             </div>
 
             <div class="col-md-6">
+                <label for="tipo" class="form-label">Tipo de trabajo *</label>
+                <select id="tipo" class="form-select" name="tipo" required>
+                    @foreach (\App\Http\Controllers\MantenimientoController::TIPOS_ORDEN as $k => $v)
+                        <option value="{{ $k }}" @selected(old('tipo', 'correctiva') === $k)>{{ $v }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="col-md-6">
                 <label for="prioridad" class="form-label">
                     Prioridad *
                 </label>
