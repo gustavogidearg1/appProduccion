@@ -128,5 +128,6 @@
 
 <h6 class="text-uppercase text-warning mt-4 mb-3">Mantenimiento</h6>
 <nav class="nav flex-column gap-2">
-<a href="{{ route('mantenimiento.index') }}" class="nav-link text-white rounded {{ (request()->routeIs('mantenimiento.*') && !request()->routeIs('mantenimiento.ordenes.nueva') && !request()->routeIs('mantenimiento.controles*')) ? 'bg-warning text-dark' : '' }}"><i class="bi bi-tools me-2"></i>Panel de mantenimiento</a>
+<a href="{{ route('mantenimiento.mis-tareas') }}" class="nav-link text-white rounded {{ request()->routeIs('mantenimiento.mis-tareas') ? 'bg-warning text-dark' : '' }}"><i class="bi bi-list-check me-2"></i>Mis tareas</a>
+<a href="{{ route('mantenimiento.index') }}" class="nav-link text-white rounded {{ (request()->routeIs('mantenimiento.*') && !request()->routeIs('mantenimiento.ordenes.nueva') && !request()->routeIs('mantenimiento.controles*') && !request()->routeIs('mantenimiento.mis-tareas')) ? 'bg-warning text-dark' : '' }}"><i class="bi bi-tools me-2"></i>Panel de mantenimiento</a>
 </nav>

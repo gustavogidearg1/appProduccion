@@ -110,6 +110,40 @@ class MantenimientoTest extends TestCase {
   DB::table('mantenimiento_ordenes')->where('id',$id)->update(['company_id'=>2]);
   $this->get("/mantenimiento/ordenes/$id/fotos/$foto->id")->assertNotFound();
  }
+ public function test_mis_tareas_ordenes_preventivos_y_decisiones(): void {
+  $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-27 10:00'));
+  $m1=DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>'1301','nombre'=>'Autoelevador 1','grado'=>1,'estado'=>'activa','created_at'=>now(),'updated_at'=>now()]);
+  $m2=DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>'1302','nombre'=>'Puente grúa','grado'=>1,'estado'=>'activa','bloqueo'=>'frenada','bloqueo_desde'=>now(),'bloqueo_motivo'=>'Cable dañado','created_at'=>now(),'updated_at'=>now()]);
+  $tarea=fn($n,$m)=>DB::table('mantenimiento_tareas')->insertGetId(['maquina_id'=>$m,'nombre'=>$n,'frecuencia_dias'=>30,'activa'=>true,'created_at'=>now(),'updated_at'=>now()]);
+  $t1=$tarea('Engrasar mástil',$m1); $t2=$tarea('Revisar cables',$m2); $t3=$tarea('Al día',$m1); $tarea('Sin historial',$m1);
+  foreach ([[$t1,'2026-11-01'],[$t2,'2026-11-30'],[$t3,'2026-12-20']] as [$t,$f]) DB::table('mantenimiento_registros')->insert(['tarea_id'=>$t,'fecha'=>$f,'intervencion'=>'Hecho','autor_id'=>1,'autor_nombre'=>'Prueba']);
+  $o=['company_id'=>1,'autor_id'=>1,'autor_nombre'=>'Prueba','descripcion'=>'Detalle','estado_liberacion'=>null,'created_at'=>now(),'updated_at'=>now()];
+  DB::table('mantenimiento_ordenes')->insert([
+   $o+['titulo'=>'Mía vencida','prioridad'=>'alta','estado'=>'pendiente','responsable_id'=>1,'responsable_nombre'=>'Prueba','fecha_compromiso'=>'2026-12-20','maquina_id'=>$m1],
+   $o+['titulo'=>'De otro','prioridad'=>'media','estado'=>'en_proceso','responsable_id'=>2,'responsable_nombre'=>'Responsable','fecha_compromiso'=>null,'maquina_id'=>null],
+   $o+['titulo'=>'Sin asignar','prioridad'=>'media','estado'=>'pendiente','responsable_id'=>null,'responsable_nombre'=>null,'fecha_compromiso'=>null,'maquina_id'=>null],
+   array_replace($o,['estado_liberacion'=>'pendiente'])+['titulo'=>'Para liberar','prioridad'=>'baja','estado'=>'finalizada','responsable_id'=>2,'responsable_nombre'=>'Responsable','fecha_compromiso'=>null,'maquina_id'=>$m1],
+   array_replace($o,['company_id'=>2])+['titulo'=>'Otra empresa','prioridad'=>'alta','estado'=>'pendiente','responsable_id'=>1,'responsable_nombre'=>'Prueba','fecha_compromiso'=>null,'maquina_id'=>null]]);
+  $this->get('/mantenimiento/mis-tareas')->assertOk()
+   ->assertViewHas('misOrdenes',fn($c)=>$c->pluck('titulo')->all()===['Mía vencida'])
+   ->assertViewHas('preventivos',fn($c)=>$c->pluck('nombre')->all()===['Engrasar mástil','Revisar cables'])
+   ->assertViewHas('sinFecha',1)->assertViewHas('sinResponsable',fn($c)=>$c->pluck('titulo')->all()===['Sin asignar'])
+   ->assertViewHas('porLiberar',fn($c)=>$c->pluck('titulo')->all()===['Para liberar'])->assertViewHas('frenados',fn($c)=>$c->count()===1)
+   ->assertSee('Venció hace 26 días')->assertSee('Vence el 30/12')->assertSee('Frenado: no usar')->assertDontSee('Otra empresa')->assertDontSee('@include(');
+  // Registro rápido con falla: guarda el preventivo y lleva a la orden de ese equipo, con el título cargado.
+  $r=$this->post("/mantenimiento/maquinas/$m1/tareas/$t1/registros",['version'=>1,'fecha'=>'2026-12-27','intervencion'=>'Realizado según instrucciones, sin novedades.','horas'=>'0.5','falla'=>'1','tarea_form'=>$t1]);
+  $r->assertRedirect(route('mantenimiento.ordenes.nueva',['maquina_id'=>$m1,'titulo'=>'Falla en preventivo: Engrasar mástil']));
+  $this->assertSame(2,DB::table('mantenimiento_registros')->where('tarea_id',$t1)->count());
+  $this->get(route('mantenimiento.ordenes.nueva',['maquina_id'=>$m1,'titulo'=>'Falla en preventivo: Engrasar mástil']))->assertOk()->assertSee('value="Falla en preventivo: Engrasar mástil"',false);
+  $this->get('/mantenimiento/mis-tareas')->assertViewHas('preventivos',fn($c)=>$c->pluck('nombre')->all()===['Revisar cables']);
+  // Sin sector Mantenimiento: solo sus órdenes, sin preventivos ni decisiones.
+  $u=new class extends User { public function administraAvancesGlobales(): bool { return false; } };
+  $u->forceFill(['id'=>2,'name'=>'Responsable','activo'=>true,'company_id'=>1]);$u->setRelation('sectors',collect());$this->actingAs($u);
+  $this->get('/mantenimiento/mis-tareas')->assertOk()->assertViewHas('misOrdenes',fn($c)=>$c->pluck('titulo')->all()===['De otro'])
+   ->assertDontSee('Preventivos para hacer')->assertDontSee('Para decidir');
+  $this->post("/mantenimiento/maquinas/$m1/tareas/$t2/registros",['version'=>1,'fecha'=>'2026-12-27','intervencion'=>'x'])->assertForbidden();
+  $this->travelBack();
+ }
  public function test_orden_completa_parada_repuestos_causa_e_informe(): void {
   $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-28 15:00:00'));
   $this->post('/mantenimiento/maquinas',['numero'=>'A1','nombre'=>'Autoelevador','grado'=>1,'estado'=>'activa'])->assertRedirect();

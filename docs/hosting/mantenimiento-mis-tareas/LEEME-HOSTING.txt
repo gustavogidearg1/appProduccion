@@ -1,0 +1,31 @@
+﻿PAQUETE: MANTENIMIENTO - MIS TAREAS
+
+QUÉ CAMBIA
+- Pantalla nueva "Mis tareas" (/mantenimiento/mis-tareas), en el menú lateral, grupo Mantenimiento,
+  y como primer botón de las secciones de Mantenimiento.
+  * Mis órdenes: las asignadas a quien entra, primero las de compromiso vencido y prioridad alta.
+  * Preventivos para hacer (solo sector Mantenimiento / Administrador): vencidos y próximos 7 días.
+    Los ve todo Mantenimiento; con "Registrar hecho" se carga el registro rápido ahí mismo.
+    Si se tilda "Encontré una falla", al guardar abre "Registrar hallazgo" con el equipo y el título cargados.
+  * Para decidir (supervisor): órdenes por liberar, órdenes sin responsable, controles con falla
+    sin decisión y equipos frenados.
+- "Registrar hallazgo" acepta el equipo y el título desde la dirección (lo usa el punto anterior).
+
+NO HAY SQL. No hay clases nuevas (no hace falta autoload).
+Incluye MantenimientoController.php completo: reemplaza al del paquete mantenimiento-ordenes-completas
+(que ya tiene que estar instalado).
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/MantenimientoController.php
+  routes/mantenimiento.php
+  resources/views/layouts/menu.blade.php
+  resources/views/mantenimiento/mis-tareas.blade.php   (nuevo)
+  resources/views/mantenimiento/nav.blade.php
+  resources/views/mantenimiento/orden-form.blade.php
+
+PASOS
+1. Copia de seguridad de los archivos de la lista.
+2. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+3. Verificar: en el menú lateral, grupo Mantenimiento, aparece "Mis tareas". Al abrirla se ven
+   "Mis órdenes", "Preventivos para hacer" y "Para decidir".
+   Si la dirección da "404", la caché de rutas está vieja: vaciarla desde el panel o avisar.

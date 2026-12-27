@@ -175,7 +175,13 @@ class MantenimientoController extends Controller
             DB::table('mantenimiento_registros')->insert($d+['tarea_id'=>$tarea,'autor_id'=>$q->user()->id,'autor_nombre'=>$q->user()->name,'created_at'=>now(),'updated_at'=>now()]);
             DB::table('mantenimiento_tareas')->where('id',$tarea)->update(['version'=>$t->version+1,'updated_at'=>now()]);
         });
-        return back()->with('success','Intervención registrada. El historial anterior se conserva.');
+        // Si durante el preventivo apareció una falla, se sigue directo a registrar la orden de ese equipo.
+        if ($q->boolean('falla')) {
+            $nombre = DB::table('mantenimiento_tareas')->where('id',$tarea)->value('nombre');
+            return redirect()->route('mantenimiento.ordenes.nueva', ['maquina_id'=>$id, 'titulo'=>Str::limit('Falla en preventivo: '.$nombre, 250, '')])
+                ->with('success','Preventivo registrado. Ahora describí la falla que encontraste.');
+        }
+        return back()->with('success','Preventivo registrado. El historial anterior se conserva.');
     }
     public function anularRegistro(Request $q, int $id, int $registro)
     {
@@ -194,6 +200,32 @@ class MantenimientoController extends Controller
         $eventos=$this->tareas($q)->filter(fn ($t) => $t->prevision['fecha'] && substr($t->prevision['fecha'],0,7)===$mes->format('Y-m'))->groupBy(fn ($t) => $t->prevision['fecha']);
         $ordenes=DB::table('mantenimiento_ordenes')->where('company_id',$this->empresa($q))->whereIn('estado',['pendiente','en_proceso'])->whereBetween('fecha_compromiso',[$mes->toDateString(),$mes->endOfMonth()->toDateString()])->get()->groupBy('fecha_compromiso');
         return view('mantenimiento.calendario',compact('mes','eventos','ordenes')+['editarMant'=>$this->puedeEditar($q)]);
+    }
+    // "Mis tareas": lo que le toca a quien entra. Órdenes asignadas a él; para Mantenimiento, además,
+    // los preventivos vencidos o de esta semana (los ve todo el sector) y lo que espera una decisión.
+    public function misTareas(Request $q)
+    {
+        $e = $this->empresa($q); $yo = (int) $q->user()->id; $hoy = today()->toDateString(); $editar = $this->puedeEditar($q);
+        $peso = ['alta'=>0, 'media'=>1, 'baja'=>2];
+        $misOrdenes = DB::table('mantenimiento_ordenes as o')->leftJoin('mantenimiento_maquinas as m','m.id','=','o.maquina_id')
+            ->where('o.company_id', $e)->where('o.responsable_id', $yo)->whereIn('o.estado', ['pendiente','en_proceso'])
+            ->get(['o.*','m.numero','m.nombre as maquina_nombre'])
+            ->sortBy(fn ($o) => [($o->fecha_compromiso && $o->fecha_compromiso < $hoy) ? 0 : 1, $peso[$o->prioridad] ?? 3, $o->fecha_compromiso ?: '9999-12-31', $o->id])->values();
+        $preventivos = collect(); $sinFecha = 0; $porLiberar = collect(); $sinResponsable = collect(); $sinDecision = collect(); $frenados = collect();
+        if ($editar) {
+            $tareas = $this->tareas($q);
+            $preventivos = $tareas->filter(fn ($t) => in_array($t->prevision['estado'], ['vencida','proxima'], true))
+                ->sortBy(fn ($t) => [$t->prevision['fecha'], $t->numero])->values();
+            $sinFecha = $tareas->filter(fn ($t) => $t->prevision['estado'] === 'sin_registro')->count();
+            $ordenes = DB::table('mantenimiento_ordenes as o')->leftJoin('mantenimiento_maquinas as m','m.id','=','o.maquina_id')->where('o.company_id', $e);
+            $porLiberar = (clone $ordenes)->where('o.estado_liberacion','pendiente')->orderBy('o.id')->limit(30)->get(['o.*','m.numero','m.nombre as maquina_nombre']);
+            $sinResponsable = (clone $ordenes)->whereIn('o.estado',['pendiente','en_proceso'])->whereNull('o.responsable_id')->orderBy('o.id')->limit(30)->get(['o.*','m.numero','m.nombre as maquina_nombre'])
+                ->sortBy(fn ($o) => [$peso[$o->prioridad] ?? 3, $o->id])->values();
+            $sinDecision = DB::table('mantenimiento_ejecuciones as x')->join('mantenimiento_maquinas as m','m.id','=','x.maquina_id')->where('x.company_id', $e)
+                ->where('x.estado','completa')->where('x.decision_pendiente', true)->orderBy('x.id')->limit(30)->get(['x.id','x.fecha','x.user_nombre','m.numero','m.nombre']);
+            $frenados = DB::table('mantenimiento_maquinas')->where('company_id', $e)->whereNotNull('bloqueo')->orderBy('bloqueo_desde')->get(['id','numero','nombre','bloqueo','bloqueo_desde','bloqueo_motivo']);
+        }
+        return view('mantenimiento.mis-tareas', compact('misOrdenes','preventivos','sinFecha','porLiberar','sinResponsable','sinDecision','frenados','editar','hoy')+['editarMant'=>$editar]);
     }
     public function ordenes(Request $q)
     {

@@ -26,7 +26,7 @@
                     @foreach ($maquinas as $m)
                         <option
                             value="{{ $m->id }}"
-                            @selected(old('maquina_id') == $m->id)
+                            @selected(old('maquina_id', request('maquina_id')) == $m->id)
                         >
                             {{ $m->numero }} - {{ $m->nombre }}
                         </option>
@@ -49,7 +49,7 @@
                     name="titulo"
                     maxlength="255"
                     required
-                    value="{{ old('titulo') }}"
+                    value="{{ old('titulo', request('titulo')) }}"
                 >
             </div>
 

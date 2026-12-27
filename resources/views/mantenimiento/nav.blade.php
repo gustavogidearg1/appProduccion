@@ -1,5 +1,6 @@
 @php
     $navMant = [
+        ['Mis tareas', 'mantenimiento.mis-tareas', ['mantenimiento.mis-tareas'], 'btn-outline-success'],
         ['Preventivo y máquinas', 'mantenimiento.index', ['mantenimiento.index', 'mantenimiento.maquinas.*'], 'btn-outline-primary'],
         ['Controles', 'mantenimiento.controles', ['mantenimiento.controles*'], 'btn-outline-primary'],
         ['Calendario', 'mantenimiento.calendario', ['mantenimiento.calendario*'], 'btn-outline-primary'],
