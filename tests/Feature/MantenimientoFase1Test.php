@@ -284,6 +284,12 @@ class MantenimientoFase1Test extends TestCase
         $this->post("/mantenimiento/maquinas/$m/qr")->assertForbidden();
         $this->get("/mantenimiento/qr/$token")->assertRedirect("/mantenimiento/maquinas/$m/controles/$c/nuevo");
         $this->get('/mantenimiento/qr/'.str_repeat('x', 40))->assertNotFound();
+        // Sin checklist publicado, el QR explica el motivo.
+        DB::table('mantenimiento_checklist_revisiones')->update(['estado' => 'borrador']);
+        $this->get("/mantenimiento/qr/$token")->assertRedirect('/mantenimiento/controles?maquina='.$m)->assertSessionHas('warning', 'Este equipo todavía no tiene un control publicado. Avisá a Mantenimiento.');
+        $this->actingAs($this->supervisor)->get("/mantenimiento/qr/$token")->assertRedirect("/mantenimiento/maquinas/$m")->assertSessionHas('warning');
+        DB::table('mantenimiento_checklist_revisiones')->update(['estado' => 'vigente']);
+        $this->actingAs($this->operador);
         $this->actingAs($this->supervisor)->post("/mantenimiento/maquinas/$m/qr/quitar")->assertRedirect();
         $this->assertNull(DB::table('mantenimiento_maquinas')->value('qr_token'));
         $this->actingAs($this->operador)->get("/mantenimiento/qr/$token")->assertNotFound();

@@ -1,0 +1,14 @@
+﻿PAQUETE: MANTENIMIENTO - AVISO CLARO CUANDO EL QR NO PUEDE ABRIR UN CONTROL
+
+QUÉ CORRIGE
+Si el equipo no tiene un checklist publicado (o está frenado, inactivo o tiene varios controles),
+el QR ahora muestra un aviso con el motivo, en vez de dejar al usuario en la ficha sin explicación.
+Ejemplo: "Este equipo todavía no tiene un checklist publicado. Publicalo en Mantenimiento ›
+Configuración para que el QR abra el control."
+
+NO HAY SQL. No hay clases nuevas (no hace falta autoload). Requiere haber subido "mantenimiento-movil".
+
+PASOS
+1. Copia de seguridad de app/Http/Controllers/MantenimientoControlController.php.
+2. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+3. Verificar: con el checklist del autoelevador todavía en borrador, abrir el QR del 1300 muestra el aviso.

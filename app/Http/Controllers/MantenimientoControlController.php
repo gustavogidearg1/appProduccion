@@ -78,7 +78,13 @@ class MantenimientoControlController extends Controller
         $editar = $this->puedeEditar($q);
         $cls = Checklist::aplicables($m)->filter(fn ($c) => $editar || $c->quien_completa === 'operador')->values();
         if ($m->estado === 'activa' && !$m->bloqueo && $cls->count() === 1) return redirect()->route('mantenimiento.controles.nuevo', [$m->id, $cls[0]->id]);
-        return $editar ? redirect()->route('mantenimiento.maquinas.ver', $m->id) : redirect()->route('mantenimiento.controles', ['maquina' => $m->id]);
+        // Sin un único control para abrir, se explica el motivo en vez de dejar al usuario sin saber qué pasó.
+        $motivo = $m->estado !== 'activa' ? 'Este equipo no está activo.'
+            : ($m->bloqueo ? 'Este equipo está '.($m->bloqueo === 'frenada' ? 'frenado' : 'en reparación').': no se usa hasta que decida el supervisor.'
+            : ($cls->isEmpty() ? ($editar ? 'Este equipo todavía no tiene un checklist publicado. Publicalo en Mantenimiento › Configuración para que el QR abra el control.' : 'Este equipo todavía no tiene un control publicado. Avisá a Mantenimiento.')
+            : 'Este equipo tiene varios controles: elegí cuál hacer.'));
+        $r = $editar ? redirect()->route('mantenimiento.maquinas.ver', $m->id) : redirect()->route('mantenimiento.controles', ['maquina' => $m->id]);
+        return $r->with('warning', $motivo);
     }
 
     public function qrGenerar(Request $q, int $maquina)
