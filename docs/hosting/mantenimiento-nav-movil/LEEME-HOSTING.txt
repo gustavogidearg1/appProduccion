@@ -1,0 +1,16 @@
+﻿PAQUETE: MANTENIMIENTO - BOTONES DE SECCIÓN CONTRAÍDOS EN EL CELULAR
+
+QUÉ CAMBIA
+En el celular, los botones de Mantenimiento (Preventivo y máquinas, Controles, Calendario,
+Hallazgos y órdenes, Registrar hallazgo, Operadores, Configuración) quedan contraídos en una
+sola línea "Secciones: <pantalla actual>". Al tocarla se despliega la lista. En la PC no cambia nada.
+Aplica a todas las pantallas de Mantenimiento.
+
+NO HAY SQL. No hay clases nuevas (no hace falta autoload).
+
+PASOS
+1. Copia de seguridad de resources/views/mantenimiento/nav.blade.php.
+2. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+3. Verificar: abrir /mantenimiento/controles en el celular: arriba se ve "Secciones: Controles".
+   Si se sigue viendo como antes, vaciar la caché de vistas (o esperar: Laravel la recompila sola
+   al detectar el archivo nuevo).
