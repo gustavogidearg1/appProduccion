@@ -67,13 +67,22 @@ function NOTA(titulo, texto, color = OCRE, fondo = 'FDF6E3') {
 const PARAQUE = t => NOTA('Para qué sirve (visión del usuario)', t, VERDE, 'EAF4F1');
 const OJO = t => NOTA('Ojo', t, OCRE, 'FDF6E3');
 
-function IMAGEN(nombre, anchoPx, altoPx, epigrafe) {
-  const ancho = 600, alto = Math.round(ancho * altoPx / anchoPx);
+function IMAGEN(nombre, anchoPx, altoPx, epigrafe, ancho = 600) {
+  const alto = Math.round(ancho * altoPx / anchoPx);
   return [
     new Paragraph({
       alignment: AlignmentType.CENTER, spacing: { before: 120, after: 40 }, keepNext: true,
       children: [new ImageRun({ type: 'png', data: fs.readFileSync(path.join(IMG, nombre + '.png')), transformation: { width: ancho, height: alto }, altText: { title: epigrafe, description: epigrafe, name: nombre } })],
     }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: epigrafe, size: 17, italics: true, color: GRIS })] }),
+  ];
+}
+
+function IMAGENES2(a, b, anchoPx, altoPx, epigrafe, ancho = 230) {
+  const alto = Math.round(ancho * altoPx / anchoPx);
+  const img = n => new ImageRun({ type: "png", data: fs.readFileSync(path.join(IMG, n + ".png")), transformation: { width: ancho, height: alto }, altText: { title: epigrafe, description: epigrafe, name: n } });
+  return [
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 40 }, keepNext: true, children: [img(a), new TextRun("     "), img(b)] }),
     new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: epigrafe, size: 17, italics: true, color: GRIS })] }),
   ];
 }
@@ -108,7 +117,7 @@ c.push(
   new Paragraph({ spacing: { after: 600 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: VERDE, space: 8 } }, children: [new TextRun({ text: 'Cómo está armada la aplicación de producción de Comofra, por qué se hizo cada parte y dónde está el código importante.', size: 24, color: GRIS })] }),
   P('**Para quién es:** para Gustavo (responsable del sistema) y para cualquier desarrollador que se sume al proyecto.'),
   P('**Cómo leerlo:** cada capítulo empieza por el **para qué** (lo que ve el usuario en planta, ventas o calidad) y después muestra el **cómo** (archivos, tablas y fragmentos de código). No hace falta leerlo de corrido: los capítulos 1 a 4 dan el mapa general y el 5 se puede consultar módulo por módulo.'),
-  P('**Versión:** diciembre 2026 · último commit documentado: `1eea7e4` (entrega estimada por cronograma e informe del plan).'),
+  P('**Versión:** diciembre 2026 · último commit documentado: `7e99162` (Mantenimiento fase 1 con control desde el celular, QR y alertas).'),
   P('**Producción:** https://produccion.comofrasrl.com.ar · **Repositorio:** GitHub, rama `main`.'),
 );
 
@@ -136,7 +145,8 @@ c.push(
     ['Operarios / supervisores', 'Cargan avances desde el celular, escanean el QR del chasis', 'Producción móvil, Avance individual'],
     ['Calidad', 'Completa el autocontrol, registra hallazgos, mantiene las planillas', 'Calidad por chasis, Planillas y revisiones, Hallazgos'],
     ['Ventas', 'Ve disponibilidad y fechas de entrega, asigna unidades a clientes', 'Ventas / Disponibilidad'],
-    ['Mantenimiento', 'Gestiona máquinas, tareas, registros y órdenes', 'Mantenimiento'],
+    ['Mantenimiento (sector Mant o Adm)', 'Configura checklists y QR, decide sobre equipos con falla, gestiona órdenes', 'Panel de mantenimiento, Configuración, Operadores'],
+    ['Operadores de equipos', 'Hacen el control diario desde el celular, escanean el QR del equipo, avisan fallas', 'Control de equipos (Mis controles de hoy)'],
   ], [2300, 3700, 3026]),
   H2('1.3 Mapa de módulos'),
   ...IMAGEN('modulos', 1200, 330, 'Figura 1. Módulos de la aplicación. Verde: producción; ocre: cálculo de fechas y calidad; azul: datos compartidos.'),
@@ -244,6 +254,7 @@ foreach ($rel in $archivos) {                       # rutas relativas al proyect
         $zip, "$proyecto\\$rel", $entrada) | Out-Null
 }
 $zip.Dispose()`, 'Armado del ZIP (PowerShell)'),
+  OJO(['El motor por defecto de MySQL en el hosting es **MyISAM**: todo `CREATE TABLE` de los SQL del hosting debe terminar en `ENGINE=InnoDB`, si no se pierden transacciones y claves foráneas. Antes de entregar un SQL se prueba en una base temporal local con `default_storage_engine=MyISAM`.', 'Las migraciones que se aplican a mano también se anotan en la tabla `migrations` con un `INSERT … WHERE NOT EXISTS`, para que un `artisan migrate` futuro no intente repetirlas.']),
   H2('3.3 Regla del autoload (clases nuevas)'),
   P('Composer guarda un mapa "nombre de clase → archivo" en `vendor/composer`. En local se regenera solo, pero en el hosting no. Si un paquete agrega una clase nueva (por ejemplo `AvancePorEtapaController`) y no se actualiza ese mapa, la página da **error 500: Class not found**.'),
   ...CODE(
@@ -487,13 +498,80 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
         ->where('cod', '[0-9]{1,30}')->name('referencia');
 });`, 'routes/piezas.php'),
 
-  H2('5.8 Otros módulos'),
+  H2('5.8 Mantenimiento (fase 1, ISO 9001)'),
+  ...PARAQUE([
+    'Que el mantenimiento **se llene de verdad**: el operador hace el control del equipo antes de usarlo, desde el celular y al pie de la máquina; si algo está mal, Mantenimiento se entera en el momento y un responsable decide si el equipo se puede usar. Todo queda firmado y con historial, como pide ISO 9001 (7.1.3 Infraestructura y 7.5 Información documentada).',
+    'El proyecto completo tiene 4 fases. La fase 1 (control diario, operadores habilitados, configuración con revisiones) está instalada en Producción; además se adelantaron de las fases siguientes el **QR por equipo** y el **tablero de alertas**.',
+  ]),
+  P('**Archivos:** `routes/mantenimiento.php`; controladores `MantenimientoController` (panel, máquinas, órdenes, alertas), `MantenimientoControlController` (controles, celular, QR, avisos, corrección, informe), `MantenimientoConfigController` (tipos, checklists, puntos, revisiones), `MantenimientoOperadorController`; trait `Concerns/AccesoMantenimiento`; servicios `ChecklistMantenimiento` y `EstadoMantenimiento`; vistas en `resources/views/mantenimiento` (el celular usa el layout propio `layouts/movil.blade.php`).'),
+  H3('Modelo de datos'),
+  TABLA(['Tabla', 'Qué guarda'], [
+    ['`mantenimiento_maquinas`', 'Máquinas: tipo, criticidad, horómetro, estado, bloqueo (frenada / en reparación) y token del QR'],
+    ['`mantenimiento_tipos_maquina`, `mantenimiento_tipos_registro`', 'Tipos configurables: qué equipo, y qué clase de registro (legal, quién completa, periodicidad, exigencias)'],
+    ['`mantenimiento_checklists`, `mantenimiento_checklist_revisiones`', 'Checklist asignado a máquina o tipo; cada revisión (borrador / vigente / obsoleta) guarda sus puntos en JSON'],
+    ['`mantenimiento_ejecuciones`, `mantenimiento_ejecucion_respuestas`', 'Cada control (borrador, completa, anulada), con la revisión usada, la firma y `corrige_id` si es una corrección'],
+    ['`mantenimiento_decisiones`', 'Decisiones del supervisor sobre el uso del equipo, con motivo'],
+    ['`mantenimiento_ordenes`, `mantenimiento_movimientos`, `mantenimiento_fotos`', 'Órdenes de trabajo (hallazgos), su historial y fotos'],
+    ['`mantenimiento_operadores`', 'Habilitación y vencimientos de cada operador'],
+    ['`mantenimiento_historial`', 'Quién cambió qué y cuándo (auditoría)'],
+  ], [3800, 5226]),
+  P('El módulo usa **query builder** (no modelos Eloquent) y una columna `version` en las filas editables: si dos personas guardan a la vez, la segunda recibe un aviso en vez de pisar el cambio. Las operaciones críticas usan `DB::transaction` con `lockForUpdate()`.'),
+  H3('Quién puede configurar y decidir'),
+  P('Supervisor es quien tiene en Club Comofra el sector **Mantenimiento** (código Mant) o **Administrador** (código Adm), además de los roles de administrador del sistema:'),
+  ...CODE(
+`protected function puedeEditar(Request $q): bool
+{
+    if ($q->user()->administraAvancesGlobales()) return true;   // admin_sitio / admin_empresa
+    return $q->user()->sectors->contains(fn ($s) => $s->active && $s->pivot->active
+        && $s->company_id == $q->user()->company_id
+        && (in_array(Str::slug($s->code ?? ''), ['mant', 'mantenimiento', 'adm', 'administrador'])
+            || in_array(Str::slug($s->name), ['mantenimiento', 'administrador'], true)));
+}`, 'app/Http/Controllers/Concerns/AccesoMantenimiento.php (resumido)'),
+  H3('Checklists, puntos y revisiones'),
+  P('Los puntos de control se editan como en Calidad: una lista y una página por punto (`config.puntos.*`). El primer cambio sobre una revisión vigente crea solo una **copia de trabajo** en borrador; se publica con motivo y la anterior pasa a obsoleta. Cada control guarda la revisión exacta que usó. Un campo oculto `base` = "id de revisión-versión" detecta si otro usuario cambió la revisión mientras se editaba.'),
+  ...IMAGEN('mant-puntos', 1090, 800, 'Figura 7. Lista de puntos de control de un checklist (datos de prueba).', 520),
+  P('Cada punto Bien/Mal puede tener **fallas frecuentes**, que el operador toca cuando marca Mal. Se limpian así:'),
+  ...CODE(
+`public static function normalizarFallas($fallas): array
+{
+    $lista = is_array($fallas) ? $fallas : preg_split('/\\r\\n|\\r|\\n/', (string) $fallas);
+    $salida = [];
+    foreach ($lista as $f) {
+        $f = Str::limit(trim(preg_replace('/\\s+/u', ' ', (string) $f)), 60, '');
+        if ($f === '' || Str::lower($f) === 'otro') continue;     // "Otro" lo agrega la pantalla
+        if (!in_array(Str::lower($f), array_map([Str::class, 'lower'], $salida), true)) $salida[] = $f;
+    }
+    return array_slice($salida, 0, 12);                          // hasta 12, de 60 letras
+}`, 'app/Services/ChecklistMantenimiento.php'),
+  H3('El control desde el celular'),
+  P('El operador ve **Mis controles de hoy** (una tarjeta por equipo: Pendiente, A medias, Hecho o No usar) y hace el control **un punto por pantalla** con botones Bien / Mal. Supervisor y administrador siguen con el formulario de PC.'),
+  ...IMAGENES2('mant-celular-inicio', 'mant-celular-mal', 540, 1170, 'Figura 8. Celular a 360 px: Mis controles de hoy y un punto marcado Mal con sus fallas frecuentes (datos de prueba).'),
+  P('La vista `controles/movil.blade.php` es una pequeña aplicación en JavaScript, sin Vite ni librerías:'),
+  B('**Autoguardado:** cada respuesta se guarda en `localStorage` (clave `mantCtl:{usuario}:{máquina}:{checklist}`) y se sincroniza con el servidor por `fetch` como borrador.'),
+  B('**Fotos sin señal:** se achican con canvas a 1600 px en JPEG y se guardan en IndexedDB (`mantenimiento-controles`/`fotos`) hasta poder subirlas.'),
+  B('**Sesión:** si el servidor responde 419 pide un token nuevo a `/mantenimiento/controles/token` y reintenta; con 401 muestra "sesión cerrada". Sin red, reintenta cada 20 segundos.'),
+  B('**Firma:** necesita conexión, para que la fecha y hora sean las del servidor. El botón dice "Firmá cuando vuelva la señal".'),
+  OJO('Al firmar con algún punto en Mal se crea una **orden correctiva de prioridad alta** y se avisa por correo. Si el operador tildó "No usar el equipo", la máquina queda frenada hasta que el supervisor decida (Se puede usar / Va a reparación / Rehabilitar), siempre con motivo.'),
+  H3('QR por equipo'),
+  P('Cualquier máquina puede tener QR. `qrGenerar` crea un token aleatorio de 40 caracteres (`Str::random(40)`), `qrEtiquetas` dibuja la etiqueta en SVG con la librería endroid/qr-code y `qrQuitar` lo invalida. La ruta `/mantenimiento/qr/{token}` abre el control del equipo; si no puede (checklist sin publicar, equipo frenado o inactivo, varios controles) redirige con un aviso que explica el motivo.'),
+  H3('Corregir, informe y alertas'),
+  B('**Corregir con motivo:** anula el control original ("Corrección: motivo") y abre una copia en borrador con `corrige_id` y las mismas respuestas. Si el original tenía orden de trabajo, la corrección agrega una nota en esa misma orden en vez de crear otra.'),
+  B('**Informe:** `controles.informe`, página imprimible con la firma y la revisión usada.'),
+  B('**Avisar una falla:** `avisos.crear` crea una orden (alta si se pidió frenar, media si no), con foto opcional.'),
+  B('**Tablero de alertas** (`MantenimientoController::alertas()`): equipos frenados, controles sin decisión, fallas repetidas de los últimos 30 días, controles pendientes de hoy, órdenes de prioridad alta y vencimientos de operadores.'),
+  B('**Menú de secciones:** `mantenimiento/nav.blade.php`; en el celular queda contraído en una línea "Secciones: …".'),
+  OJO([
+    'Los SQL de mantenimiento para el hosting llevan siempre `ENGINE=InnoDB`: el motor por defecto del hosting es MyISAM, que no tiene transacciones ni claves foráneas.',
+    'La carga inicial de máquinas y checklists (`docs/hosting/mantenimiento-carga/`) ya se corrió en Producción: no repetirla.',
+    'Material de apoyo: `docs/manual/Mantenimiento-fase1-como-usarlo.pptx` (presentación para usuarios) y `docs/manual/Contexto-Claude-Mantenimiento.md` (resumen para el asistente de Claude).',
+  ]),
+
+  H2('5.9 Otros módulos'),
   TABLA(['Módulo', 'Para qué', 'Dónde mirar'], [
     ['Hallazgos de calidad', 'Registrar problemas encontrados, con movimientos y aviso por correo', '`HallazgoCalidad`, `HallazgoMovimiento`, `resources/views/calidad`'],
     ['Planificación semanal', 'Ver la carga por semana con período Desde/Hasta', '`PlanificacionSemanal`, `resources/views/planificacion`'],
     ['Precarga de planificación', 'Completar fechas planificadas de las etapas del plan a partir de los plazos', '`PrecargarPlanificacion`'],
     ['Terceros', 'Trabajos hechos fuera de planta por plan', '`EjecucionTerceros`'],
-    ['Mantenimiento', 'Máquinas, tareas, registros y órdenes; liberación de equipos', '`routes/mantenimiento.php`, `EstadoMantenimiento`, `resources/views/mantenimiento`'],
     ['QR del chasis', 'Cada chasis tiene un QR que abre Producción móvil con esa unidad', '`UnidadQrController::show` → `produccion.movil?unidad=id`'],
     ['ABM', 'Productos, clientes, plazos de entrega, calendario no laboral', '`resources/views/abm`'],
   ], [2300, 3700, 3026]),
@@ -510,6 +588,7 @@ C:\\xampp83\\php\\php.exe artisan test
 # Solo un archivo o un grupo
 C:\\xampp83\\php\\php.exe artisan test --filter=EstimadorCronograma`, 'Cómo correrlas'),
   P('Usan una base **SQLite en memoria**: se crea vacía al empezar cada prueba y desaparece al terminar. No tocan la base local ni la del hosting. La conexión `cotizador` también se redirige a SQLite durante las pruebas.'),
+  ...OJO('`phpunit.xml` tiene que seguir usando `DB_CONNECTION=sqlite` y `DB_DATABASE=:memory:`. Si alguien lo cambia, `artisan test` vacía la base local de MySQL.'),
   P('Los nombres de las pruebas describen la regla de negocio que verifican. Por ejemplo, en `EstimadorCronogramaTest.php`:'),
   ...CODE(
 `test_sin_avances_usa_el_cronograma_del_plan_y_el_plazo_de_prepintura
@@ -527,9 +606,10 @@ test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron`),
     ['`CalidadCargaRapidaTest`, `HallazgosCalidadTest`', 'Autocontrol y hallazgos'],
     ['`TableroPlanesPorEtapaTest`', 'Tablero y detalle de UE'],
     ['`PlanificacionMultipleTest`, `PlanificacionSemanalTest`', 'Planificación'],
-    ['`ColorVentaTest`, `MantenimientoTest`, `PiezasCatalogoTest`', 'Ventas, mantenimiento y catálogo de piezas'],
+    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas y permisos por sector'],
+    ['`ColorVentaTest`, `PiezasCatalogoTest`', 'Ventas y catálogo de piezas'],
   ], [4000, 5026]),
-  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado: 115 pruebas correctas, 21 fallas conocidas.'),
+  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado (27/12/2026): 129 pruebas correctas, 21 fallas conocidas.'),
 );
 
 // ===== 7. Cómo trabajamos =====
@@ -576,6 +656,9 @@ const hist = [
   ['23/12/2026', 'Avance por etapa, tablero reordenado con detalle de UE y fecha común para todas las etapas (`a3c2ef6`, `dbb517d`)'],
   ['26/12/2026', 'Ventas con número de plan y orden por entrega (`ef43c8e`)'],
   ['26/12/2026', 'Entrega estimada por cronograma del plan, edición de fechas e informe del plan (`1eea7e4`)'],
+  ['26/12/2026', 'Mantenimiento fase 1 rehecho: tipos y checklists configurables con revisiones, control diario firmado, operadores habilitados (`f6cdae9`)'],
+  ['27/12/2026', 'Control de equipos desde el celular, puntos como en Calidad, QR por equipo, alertas, corregir con motivo e informe (`fe82405`)'],
+  ['27/12/2026', 'Aviso cuando el QR no puede abrir un control y botones de Mantenimiento contraídos en el celular (`c4c3dd9`, `7e99162`)'],
 ];
 c.push(
   H1('8. Historial de cambios'),
