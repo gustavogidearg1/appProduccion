@@ -1,0 +1,33 @@
+﻿PAQUETE: MANTENIMIENTO - CORREO A QUIEN AVISÓ LA FALLA
+
+ANTES: tiene que estar instalado el paquete "mantenimiento-historial-documentos"
+(este trae MantenimientoController.php completo, que ya incluye esos cambios).
+
+QUÉ CAMBIA
+- Quien carga un hallazgo de mantenimiento recibe su propio correo, como en Calidad:
+  * Al cargarlo: "Recibimos tu aviso OT-123", con lo que cargó, el equipo y el responsable si ya tiene.
+    Vale para Registrar hallazgo, Avisar una falla (Control de equipos / QR) y los controles con puntos en Mal.
+    En pantalla dice "Te enviamos una copia por correo" cuando sale de verdad.
+  * Cuando Mantenimiento libera la orden (prueba aprobada): "Tu aviso OT-123 quedó resuelto", con qué se hizo y la prueba.
+  * Si la orden se anula: "Tu aviso OT-123 fue anulado", con el motivo.
+  * Cada correo trae los enlaces a "Mis órdenes de mantenimiento" y a la orden.
+- El correo de asignación al responsable ya no lleva en copia a quien cargó el hallazgo (ahora recibe el suyo).
+  Cuando se reasigna una orden, quien la cargó sigue recibiendo la copia, como antes.
+- No se avisa a quien hace la acción (si Mantenimiento anula una orden que cargó él mismo, no se manda nada),
+  ni a quien no tiene un correo válido en Club Comofra. Si el correo falla, la carga sigue igual.
+
+NO HAY SQL. No hay clases nuevas (no hace falta autoload).
+Usa el mismo servicio de correo que ya funciona para los hallazgos de Calidad.
+
+ORDEN
+1. Copia de seguridad de los archivos de la lista de abajo.
+2. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+3. Verificar: con un usuario que no sea de Mantenimiento (y que tenga correo), Operación > Hallazgo de mantenimiento,
+   cargar un aviso de prueba. Tiene que llegar "Recibimos tu aviso OT-...". Después anularlo desde Mantenimiento
+   con el motivo "Prueba del correo": tiene que llegar "Tu aviso ... fue anulado".
+   Si no llega, revisar la carpeta de correo no deseado.
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/MantenimientoController.php
+  app/Http/Controllers/MantenimientoControlController.php
+  resources/views/emails/mantenimiento/autor.blade.php   (nuevo)

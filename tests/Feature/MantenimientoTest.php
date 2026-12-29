@@ -138,6 +138,45 @@ class MantenimientoTest extends TestCase {
   $this->assertSame(1,DB::table('mantenimiento_ordenes')->value('liberado_por'));
   $this->get($url)->assertOk()->assertSee('Prueba bajo carga conforme')->assertSee('Vibración fuera de criterio');
  }
+ public function test_correo_a_quien_avisa_la_falla_al_recibirla_resolverla_o_anularla(): void {
+  \Illuminate\Support\Facades\Mail::fake();
+  DB::connection('club_comofra')->table('users')->insert([
+   ['id'=>1,'name'=>'Supervisor','email'=>'super@example.com','activo'=>1,'company_id'=>1],
+   ['id'=>5,'name'=>'Operario','email'=>'operario@example.com','activo'=>1,'company_id'=>1],
+   ['id'=>6,'name'=>'Sin correo','email'=>'no-es-un-correo','activo'=>1,'company_id'=>1]]);
+  $m=DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>'1301','nombre'=>'Autoelevador 1','grado'=>1,'estado'=>'activa','created_at'=>now(),'updated_at'=>now()]);
+  $admin=auth()->user();
+  $op=new class extends User { public function administraAvancesGlobales(): bool { return false; } };
+  $op->forceFill(['id'=>5,'name'=>'Operario','activo'=>true,'company_id'=>1]); $op->setRelation('sectors',collect());
+  // 1) El operario avisa una falla: le llega "Recibimos tu aviso" con lo que cargó.
+  $this->actingAs($op)->post('/mantenimiento/avisos',['maquina_id'=>$m,'descripcion'=>'Pierde aceite por la manguera'])->assertRedirect();
+  $ot=DB::table('mantenimiento_ordenes')->max('id');
+  $recibido=null;
+  \Illuminate\Support\Facades\Mail::assertSent(function(\Illuminate\Mail\Mailable $c) use ($ot,&$recibido){ if ($c->hasTo('operario@example.com') && $c->asunto==="Recibimos tu aviso OT-$ot · App Producción") { $recibido=$c; return true; } return false; });
+  $html=$recibido->render();
+  $this->assertStringContainsString('Pierde aceite por la manguera',$html); $this->assertStringContainsString('1301 · Autoelevador 1',$html); $this->assertStringContainsString('/mantenimiento/mis-ordenes',$html);
+  // 2) Mantenimiento lo resuelve: al liberar, le llega "quedó resuelto" con qué se hizo.
+  $this->actingAs($admin);
+  $f=['fecha'=>today()->toDateString(),'causa_categoria'=>'desgaste'];
+  $this->post("/mantenimiento/ordenes/$ot",$f+['accion'=>'iniciar','version'=>1,'detalle'=>'Empiezo'])->assertSessionHasNoErrors();
+  $this->post("/mantenimiento/ordenes/$ot",$f+['accion'=>'finalizar','version'=>2,'detalle'=>'Se cambió la manguera'])->assertSessionHasNoErrors();
+  $this->post("/mantenimiento/ordenes/$ot",$f+['accion'=>'liberar','version'=>3,'detalle'=>'Probado','prueba_funcionamiento'=>'Sin pérdidas después de una hora'])->assertSessionHasNoErrors();
+  $resuelto=null;
+  \Illuminate\Support\Facades\Mail::assertSent(function(\Illuminate\Mail\Mailable $c) use ($ot,&$resuelto){ if ($c->hasTo('operario@example.com') && $c->asunto==="Tu aviso OT-$ot quedó resuelto · App Producción") { $resuelto=$c; return true; } return false; });
+  $html=$resuelto->render();
+  $this->assertStringContainsString('Se cambió la manguera',$html); $this->assertStringContainsString('Sin pérdidas después de una hora',$html);
+  // 3) Otra falla que se anula: le llega el motivo.
+  $this->actingAs($op)->post('/mantenimiento/avisos',['maquina_id'=>$m,'descripcion'=>'Ruido en el mástil'])->assertRedirect();
+  $ot2=DB::table('mantenimiento_ordenes')->max('id');
+  $this->actingAs($admin)->post("/mantenimiento/ordenes/$ot2",$f+['accion'=>'anular','version'=>1,'detalle'=>'Ya estaba cargada en la OT anterior'])->assertSessionHasNoErrors();
+  \Illuminate\Support\Facades\Mail::assertSent(fn(\Illuminate\Mail\Mailable $c)=>$c->hasTo('operario@example.com') && $c->asunto==="Tu aviso OT-$ot2 fue anulado · App Producción" && str_contains($c->render(),'Ya estaba cargada en la OT anterior'));
+  // 4) No se avisa a quien hace la acción, ni a quien no tiene un correo válido.
+  $propia=DB::table('mantenimiento_ordenes')->insertGetId(['company_id'=>1,'maquina_id'=>$m,'titulo'=>'Propia','descripcion'=>'x','prioridad'=>'baja','estado'=>'pendiente','autor_id'=>1,'autor_nombre'=>'Supervisor','version'=>1,'created_at'=>now(),'updated_at'=>now()]);
+  $sinCorreo=DB::table('mantenimiento_ordenes')->insertGetId(['company_id'=>1,'maquina_id'=>$m,'titulo'=>'Sin correo','descripcion'=>'x','prioridad'=>'baja','estado'=>'pendiente','autor_id'=>6,'autor_nombre'=>'Sin correo','version'=>1,'created_at'=>now(),'updated_at'=>now()]);
+  $this->post("/mantenimiento/ordenes/$propia",$f+['accion'=>'anular','version'=>1,'detalle'=>'No va'])->assertSessionHasNoErrors();
+  $this->post("/mantenimiento/ordenes/$sinCorreo",$f+['accion'=>'anular','version'=>1,'detalle'=>'No va'])->assertSessionHasNoErrors();
+  \Illuminate\Support\Facades\Mail::assertNotSent(fn(\Illuminate\Mail\Mailable $c)=>str_contains($c->asunto ?? '',"OT-$propia ") || str_contains($c->asunto ?? '',"OT-$sinCorreo "));
+ }
  public function test_fotos_correo_edicion_y_anulacion(): void {
   \Illuminate\Support\Facades\Mail::fake();
   \Illuminate\Support\Facades\Storage::fake('local');
@@ -146,7 +185,9 @@ class MantenimientoTest extends TestCase {
    ['id'=>2,'name'=>'Responsable','email'=>'responsable@example.com','activo'=>1,'company_id'=>1]]);
   $this->post('/mantenimiento/ordenes',['titulo'=>'Motor','descripcion'=>'Falla inicial','prioridad'=>'alta','responsable_id'=>2,'fotos'=>[\Illuminate\Http\UploadedFile::fake()->createWithContent('antes.png',base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS1sAAAAASUVORK5CYII='))]])->assertRedirect()->assertSessionHasNoErrors();
   $id=DB::table('mantenimiento_ordenes')->value('id');
-  \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\MantenimientoAsignado::class,fn($m)=>$m->hasTo('responsable@example.com') && $m->hasCc('autor@example.com'));
+  // El responsable recibe la asignación; quien cargó, su propia copia ("Recibimos tu aviso") y no la de asignación.
+  \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\MantenimientoAsignado::class,fn($m)=>$m->hasTo('responsable@example.com') && !$m->hasCc('autor@example.com'));
+  \Illuminate\Support\Facades\Mail::assertSent(fn(\Illuminate\Mail\Mailable $m)=>$m->hasTo('autor@example.com') && $m->asunto==="Recibimos tu aviso OT-$id · App Producción");
   $foto=DB::table('mantenimiento_fotos')->first();
   $this->get("/mantenimiento/ordenes/$id/fotos/$foto->id")->assertOk();
   $base=['fecha'=>today()->toDateString(),'detalle'=>'Cambio registrado','causa_categoria'=>'rotura'];

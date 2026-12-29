@@ -488,6 +488,8 @@ class MantenimientoControlController extends Controller
 
     private function avisar(int $orden, $respuesta)
     {
+        // Copia a quien avisó la falla (operador o quien firmó el control con fallas).
+        MantenimientoController::avisarAutor(DB::table('mantenimiento_ordenes')->find($orden), 'recibido');
         $destinos = collect(config('hallazgos.copias', []))->filter(fn ($v) => filter_var($v, FILTER_VALIDATE_EMAIL))->unique()->values();
         if ($destinos->isEmpty()) return $respuesta;
         try {

@@ -507,7 +507,8 @@ class MantenimientoController extends Controller
             $this->movimiento($q,$id,'creada',$d['descripcion'],today()->toDateString()); return $id;
         });
         $this->guardarFotos($q,$id,'inicio');
-        return $this->avisar($q,$id,redirect()->route('mantenimiento.ordenes.ver',$id)->with('success','Hallazgo registrado como orden de trabajo.'));
+        $copia=self::avisarAutor($this->buscarOrden($q,$id),'recibido');
+        return $this->avisar($q,$id,redirect()->route('mantenimiento.ordenes.ver',$id)->with('success','Hallazgo registrado como orden de trabajo.'.($copia ? ' Te enviamos una copia por correo.' : '')),false);
     }
     private function buscarOrden(Request $q, int $id, bool $lock=false)
     {
@@ -627,6 +628,10 @@ class MantenimientoController extends Controller
         });
         $this->guardarFotos($q,$id,$q->accion==='finalizar' ? 'final' : 'inicio');
         $respuesta=back()->with('success','Seguimiento guardado.');
+        if (in_array($q->accion,['liberar','anular'],true)) {
+            $tipo=$q->accion==='liberar' ? 'resuelto' : 'anulado';
+            if (self::avisarAutor($this->buscarOrden($q,$id),$tipo,$q->user()->id,$d['detalle'])) $respuesta->with('success','Seguimiento guardado. Se le avisó por correo a quien cargó el hallazgo ('.$orden->autor_nombre.').');
+        }
         return $q->accion==='planificar' && (int)$orden->responsable_id!==(int)$q->responsable_id ? $this->avisar($q,$id,$respuesta) : $respuesta;
     }
 
@@ -659,7 +664,7 @@ class MantenimientoController extends Controller
         abort_unless($f && Storage::disk('local')->exists($f->ruta),404);
         return Storage::disk('local')->response($f->ruta,null,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
     }
-    private function avisar(Request $q, int $id, $respuesta)
+    private function avisar(Request $q, int $id, $respuesta, bool $copiaAutor=true)
     {
         $o=$this->buscarOrden($q,$id);
         if (!$o->responsable_id) return $respuesta;
@@ -667,7 +672,7 @@ class MantenimientoController extends Controller
         if (!$u || !filter_var($u->email,FILTER_VALIDATE_EMAIL)) return $respuesta->with('warning','El hallazgo quedó guardado. El responsable no tiene un correo válido.');
         try {
             $autor=User::where('company_id',$this->empresa($q))->find($o->autor_id);
-            $cc=collect(config('hallazgos.copias',[]))->push($autor?->email)->filter(fn($v)=>filter_var($v,FILTER_VALIDATE_EMAIL))->map(fn($v)=>strtolower(trim($v)))->reject(fn($v)=>strcasecmp($v,$u->email)===0)->unique()->values()->all();
+            $cc=collect(config('hallazgos.copias',[]))->push($copiaAutor ? $autor?->email : null)->filter(fn($v)=>filter_var($v,FILTER_VALIDATE_EMAIL))->map(fn($v)=>strtolower(trim($v)))->reject(fn($v)=>strcasecmp($v,$u->email)===0)->unique()->values()->all();
             Mail::to($u->email)->cc($cc)->send(new MantenimientoAsignado($o,$u->name));
             if (in_array(config('mail.default'),['log','array'],true)) return $respuesta->with('warning','El hallazgo quedó guardado. El correo está en modo de prueba; no se envió a los destinatarios.');
             return $respuesta;
@@ -675,6 +680,36 @@ class MantenimientoController extends Controller
             report($e);
             return $respuesta->with('warning','El hallazgo quedó guardado, pero no se pudo enviar el correo. No vuelvas a cargarlo.');
         }
+    }
+
+    // Correo a quien cargó el hallazgo: cuando se recibe, cuando queda resuelto (prueba aprobada) y cuando se anula.
+    // No avisa a quien hizo la acción, ni manda "recibido" si quien avisó es también el responsable (ya le llega la asignación).
+    // Un error de correo nunca frena la carga: se registra y sigue. Devuelve true si el correo salió de verdad (no en modo de prueba).
+    public const AVISOS_AUTOR = [
+        'recibido' => ['Recibimos tu aviso OT-%d', 'Recibimos tu aviso'],
+        'resuelto' => ['Tu aviso OT-%d quedó resuelto', 'Tu aviso quedó resuelto'],
+        'anulado' => ['Tu aviso OT-%d fue anulado', 'Tu aviso fue anulado'],
+    ];
+    public static function avisarAutor(object $o, string $tipo, ?int $quienActua=null, ?string $detalle=null): bool
+    {
+        if (!$o->autor_id || ($quienActua && (int)$o->autor_id===$quienActua)) return false;
+        if ($tipo==='recibido' && $o->responsable_id && (int)$o->responsable_id===(int)$o->autor_id) return false;
+        $u=User::where('company_id',$o->company_id)->where('activo',true)->find($o->autor_id);
+        if (!$u || !filter_var($u->email,FILTER_VALIDATE_EMAIL)) return false;
+        $maquina=$o->maquina_id ? DB::table('mantenimiento_maquinas')->where('id',$o->maquina_id)->first(['numero','nombre']) : null;
+        $datos=['orden'=>$o,'tipo'=>$tipo,'nombre'=>$u->name,'detalle'=>$detalle,'maquina'=>$maquina,'titular'=>self::AVISOS_AUTOR[$tipo][1]];
+        // Clase anónima: un archivo de clase nuevo obligaría a regenerar el autoload en el hosting.
+        $correo=new class($datos, sprintf(self::AVISOS_AUTOR[$tipo][0],$o->id).' · App Producción') extends \Illuminate\Mail\Mailable {
+            public function __construct(public array $datos, public string $asunto) {}
+            public function build() { return $this->subject($this->asunto)->view('emails.mantenimiento.autor',$this->datos); }
+        };
+        try {
+            Mail::to($u->email,$u->name)->send($correo);
+        } catch (\Throwable $e) {
+            report($e);
+            return false;
+        }
+        return !in_array(config('mail.default'),['log','array'],true);
     }
 
     public function exportar(Request $q)
