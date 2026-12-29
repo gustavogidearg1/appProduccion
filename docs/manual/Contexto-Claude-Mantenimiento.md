@@ -27,7 +27,7 @@ Por qué se pide así:
 - Los supervisores siguen usando las pantallas de PC. El operador tiene en el celular una pantalla simplificada.
 
 **Quién ve qué (acceso por sector).** Cada usuario ve en el menú, y puede abrir, solo lo de los sectores que tiene asignados en Club Comofra:
-- **Todos**, con o sin sector: el grupo **Operación** (Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza y Mis hallazgos de calidad).
+- **Todos**, con o sin sector: el grupo **Operación** (Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza, Mis hallazgos de calidad y, para quien no es de Mantenimiento, **Mis órdenes de mantenimiento**).
 - **Mantenimiento**: además, Mis tareas y el Panel de mantenimiento completo.
 - **Administrador**: todo, incluido el ABM.
 - Producción, Calidad y Ventas ven lo suyo.
@@ -49,8 +49,10 @@ Si alguien abre una dirección que no le corresponde, ve "Sin acceso" con sus se
 | Datos faltantes (solo supervisor) | https://produccion.comofrasrl.com.ar/mantenimiento/datos-faltantes |
 | Cronograma mensual | https://produccion.comofrasrl.com.ar/mantenimiento/cronograma |
 | Indicadores | https://produccion.comofrasrl.com.ar/mantenimiento/indicadores |
+| Mis órdenes de mantenimiento (quien no es de Mantenimiento) | https://produccion.comofrasrl.com.ar/mantenimiento/mis-ordenes |
+| Historial completo de un equipo | Ficha de la máquina › **Historial completo del equipo** (por ejemplo, /mantenimiento/maquinas/11/historial) |
 
-En el menú lateral, **Control de equipos** y **Hallazgo de mantenimiento** están en el grupo Operación, para todos. El grupo Mantenimiento, que ven solo los sectores Mantenimiento y Administrador, tiene **Mis tareas** y **Panel de mantenimiento**, que es el módulo completo. Cada grupo del menú se abre y se cierra tocando su título, y el navegador recuerda cómo se dejó.
+En el menú lateral, **Control de equipos** y **Hallazgo de mantenimiento** están en el grupo Operación, para todos. Quien no es de Mantenimiento tiene además ahí **Mis órdenes de mantenimiento**. El grupo Mantenimiento, que ven solo los sectores Mantenimiento y Administrador, tiene **Mis tareas** y **Panel de mantenimiento**, que es el módulo completo. Cada grupo del menú se abre y se cierra tocando su título, y el navegador recuerda cómo se dejó.
 
 Dentro del Panel están: Mis tareas, Preventivo y máquinas, Controles, Cronograma, Calendario, Hallazgos y órdenes, Indicadores, Registrar hallazgo, Operadores, Datos faltantes y Configuración. Las tres últimas son solo para el supervisor.
 
@@ -220,6 +222,25 @@ Mis tareas es para los sectores Mantenimiento y Administrador. El operador sigue
 
 Los preventivos que no tienen ninguna fecha no aparecen como vencidos, para no inventar. El supervisor ve un aviso gris con cuántos son y un enlace a **Datos faltantes**.
 
+## Mis órdenes de mantenimiento (quien no es de Mantenimiento)
+
+**Dónde:** menú lateral › grupo Operación › **Mis órdenes de mantenimiento** (https://produccion.comofrasrl.com.ar/mantenimiento/mis-ordenes). También aparece como primer botón, "Mis órdenes", en las secciones de Mantenimiento para quien no es del sector.
+
+Es para la gente de planta que avisa fallas o a la que le asignan un trabajo, sin entrar a todo el módulo. Arriba tiene tres botones:
+
+1. **Asignadas a mí**: las órdenes pendientes o en proceso que tienen a esa persona como responsable. Primero las de compromiso vencido, después por prioridad. Desde ahí se abre la orden para trabajarla.
+2. **Las que avisé**: las fallas que esa persona avisó, con su estado en palabras simples:
+   - "Recibida, todavía sin responsable";
+   - "Asignada a (nombre), todavía no empezó";
+   - "En reparación · (nombre)";
+   - "Trabajo terminado, falta la prueba";
+   - "Resuelta el (fecha)";
+   - "Anulada".
+   Se ven las abiertas, las que esperan la prueba y las que cambiaron en los últimos 60 días, las más nuevas primero (hasta 50).
+3. **Avisar una falla**: abre "Registrar hallazgo" para avisar una falla nueva.
+
+Quien es del sector Mantenimiento o Administrador no la ve, porque ya tiene **Mis tareas**.
+
 ## Datos faltantes (supervisor)
 
 **Dónde:** Panel de mantenimiento › botón **Datos faltantes** (https://produccion.comofrasrl.com.ar/mantenimiento/datos-faltantes). Solo para el sector Mantenimiento o Administrador.
@@ -324,12 +345,36 @@ Todo se arma en Mantenimiento › Configuración, sin programador:
 Reúne:
 - los datos: tipo, modelo, serie, año, horómetro;
 - el código QR;
-- los manuales y documentos: link o PDF;
+- los manuales y documentos: link o PDF, con quién lo emitió, fecha de emisión y vencimiento;
 - los controles vigentes, con su botón Completar;
 - los últimos controles;
 - la habilitación de uso (frenado, en reparación o habilitado), con el historial de decisiones.
 
-Un documento que ya no sirve no se borra: se anula con un motivo.
+Arriba de la ficha está el botón **Historial completo del equipo**.
+
+**Documentos con vencimiento** (certificados, habilitaciones, pruebas hidráulicas, mediciones de puesta a tierra):
+- Al **Agregar documento o link** se pueden cargar "Emitido por", "Fecha de emisión" y "Vence". Si el documento no vence (manual, despiece), "Vence" queda vacío.
+- Si tiene vencimiento, muestra su estado: **Vigente**, **Vence pronto** (30 días antes) o **Vencido**. Los vencidos y los que vencen pronto aparecen primero.
+- **Renovar**: se carga el documento nuevo (link o archivo, con su nueva fecha de vencimiento). El anterior no se borra: queda en "Versiones anteriores y anulados", con la fecha y quién lo reemplazó.
+- Un documento cargado por error o que ya no sirve no se borra: se **anula** con un motivo.
+- Los documentos que ya estaban cargados antes del 29/12/2026 quedan "sin vencimiento" hasta que alguien los renueve con fecha. No se inventa una.
+- Cargar, renovar y anular documentos es solo para el sector Mantenimiento o Administrador.
+
+## Historial del equipo
+
+**Dónde:** ficha de la máquina › **Historial completo del equipo** (/mantenimiento/maquinas/{número}/historial).
+
+Es la "hoja de vida" del equipo: todo lo que le pasó, en una sola lista, del más nuevo al más viejo, agrupado por día:
+- **Preventivos** registrados (y los reprogramados en el Cronograma); los anulados se ven tachados.
+- **Órdenes de trabajo**: cuándo se abrieron y cada paso (planificada, iniciada, terminada, prueba aprobada o no, anulada, reabierta, notas).
+- **Controles** con checklist: Todo OK, con fallas o anulado.
+- **Habilitación de uso**: cuándo se frenó el equipo y cada decisión del supervisor.
+- **Documentos**: cargados, renovados, anulados y vencidos sin renovar.
+- **Datos del equipo**: QR generado o quitado, datos completados.
+
+Arriba hay botones para filtrar por tipo (cada uno con su cantidad) y fechas **Desde** y **Hasta**. **Imprimir** saca una versión limpia, para una auditoría o para mostrarle a un proveedor.
+
+Solo figura lo que se cargó en el sistema: lo que no tiene hora sale sin hora y no se estima nada. Las órdenes viejas importadas del Excel salen en su fecha real de inicio, con la aclaración "cargada el 15/11/2026". Lo puede ver cualquier usuario, pero solo para consultar.
 
 ## Registro, informe y corrección
 
@@ -350,6 +395,7 @@ Un documento que ya no sirve no se borra: se anula con un motivo.
 - Controles del operador que tocaban hoy y no se hicieron.
 - Órdenes de prioridad alta abiertas.
 - Operadores con fechas vencidas o por vencer.
+- **Documentos de equipos por vencer**: documentos vencidos (en rojo) o que vencen en los próximos 30 días, solo de equipos activos.
 
 Cada alerta lleva a la pantalla donde se resuelve.
 
@@ -363,6 +409,8 @@ Cada alerta lleva a la pantalla donde se resuelve.
 - **Mis tareas** y **Datos faltantes** están en Producción desde el 27/12/2026.
 - **Cronograma mensual** e **Indicadores** quedaron terminados el 29/12/2026.
 - **Acceso por sector** (29/12/2026): cada usuario ve solo lo de su sector de Club Comofra y el menú se contrae por grupo. Antes de usarlo hay que revisar los sectores asignados a cada persona.
+- **Mis órdenes de mantenimiento**, **Historial del equipo** y **Documentos con vencimiento** quedaron terminados el 29/12/2026.
+- En estudio: registrar los **servicios de proveedores externos** dentro de la orden y del preventivo (proveedor, remito, informe en PDF y evaluación al liberar). Está la maqueta; falta que Mantenimiento confirme las definiciones. No está disponible todavía.
 - De unos 465 preventivos, la mayoría (alrededor de 406) todavía no tiene fecha: se completan en Datos faltantes. Las máquinas todavía no tienen cargados serie, modelo, año ni horómetro.
 
 Próximos pasos:
@@ -379,7 +427,7 @@ Próximos pasos:
 - Fase 3: el cronograma mensual ya está hecho. Falta repuestos y stock.
 - Fase 4: los indicadores ya están hechos. Falta la ayuda dentro de la app.
 
-El QR, el tablero de alertas y el acceso por sector se adelantaron y ya están hechos.
+El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimiento, el historial del equipo y los documentos con vencimiento se adelantaron y ya están hechos.
 
 ## Preguntas frecuentes
 
@@ -414,3 +462,11 @@ El QR, el tablero de alertas y el acceso por sector se adelantaron y ya están h
 - **No veo el grupo Mantenimiento en el menú.** No tenés el sector Mantenimiento. Igual podés avisar una falla (Operación › Hallazgo de mantenimiento) y completar controles (Operación › Control de equipos).
 - **El menú tiene grupos cerrados.** Tocá el título del grupo para abrirlo o cerrarlo.
 - **¿Puedo usar el usuario de un compañero?** No. La firma es personal, y un usuario compartido invalida el registro.
+- **Avisé una falla, ¿cómo sé qué pasó?** Entrá a Operación › **Mis órdenes de mantenimiento** › "Las que avisé". Cada una dice en qué está: recibida, asignada, en reparación, falta la prueba o resuelta.
+- **No veo "Mis órdenes de mantenimiento" en el menú.** Sos del sector Mantenimiento o Administrador: usá **Mis tareas**, que tiene tus órdenes y más.
+- **¿Dónde veo todo lo que le pasó a un equipo?** En la ficha de la máquina › **Historial completo del equipo**. Se puede filtrar por tipo y fechas, e imprimir.
+- **En el historial una orden vieja dice "cargada el 15/11/2026".** Es del historial importado del Excel: la fecha que se muestra es la real de inicio y la aclaración dice cuándo se cargó en la app.
+- **Renové un certificado, ¿se perdió el anterior?** No. Queda en la ficha, en "Versiones anteriores y anulados", y en el historial del equipo.
+- **Un documento viejo no muestra si vence.** Se cargó sin fecha de vencimiento. Tocá **Renovar**, volvé a subirlo y poné la fecha "Vence": desde ahí avisa.
+- **¿Cuándo avisa que vence un documento?** 30 días antes, en el tablero de alertas del Panel de mantenimiento; cuando ya venció, en rojo.
+- **¿Se pueden cargar los trabajos de un proveedor externo?** Todavía no como tal. Por ahora se anotan en la orden (en "Trabajo realizado") y el informe del proveedor se puede subir como documento del equipo.

@@ -117,7 +117,7 @@ c.push(
   new Paragraph({ spacing: { after: 600 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: VERDE, space: 8 } }, children: [new TextRun({ text: 'Cómo está armada la aplicación de producción de Comofra, por qué se hizo cada parte y dónde está el código importante.', size: 24, color: GRIS })] }),
   P('**Para quién es:** para Gustavo (responsable del sistema) y para cualquier desarrollador que se sume al proyecto.'),
   P('**Cómo leerlo:** cada capítulo empieza por el **para qué** (lo que ve el usuario en planta, ventas o calidad) y después muestra el **cómo** (archivos, tablas y fragmentos de código). No hace falta leerlo de corrido: los capítulos 1 a 4 dan el mapa general y el 5 se puede consultar módulo por módulo.'),
-  P('**Versión:** diciembre 2026 · último commit documentado: `ddfbbcf` (acceso por sector y menú colapsable; antes, Indicadores y Cronograma de Mantenimiento).'),
+  P('**Versión:** diciembre 2026 · último commit documentado: `04ca9a3` (historial del equipo y documentos con vencimiento; antes, Mis órdenes de mantenimiento y acceso por sector).'),
   P('**Producción:** https://produccion.comofrasrl.com.ar · **Repositorio:** GitHub, rama `main`.'),
 );
 
@@ -176,7 +176,7 @@ c.push(
 │  ├─ Models/             ← una clase por tabla (29 modelos: PlanProduccion, UnidadProduccion…)
 │  ├─ Services/           ← reglas del negocio reutilizables (12 servicios: EstimadorEntrega…)
 │  └─ Console/Commands/   ← comandos artisan (ImportarPiezas, SincronizarImagenesPiezas)
-├─ database/migrations/   ← historial de cambios de estructura de tablas (47 migraciones)
+├─ database/migrations/   ← historial de cambios de estructura de tablas (48 migraciones)
 ├─ resources/views/       ← pantallas Blade, una carpeta por módulo (produccion, calidad, ventas…)
 ├─ routes/
 │  ├─ web.php             ← casi todas las URLs de la app
@@ -626,13 +626,46 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
     ['Repuestos', 'Agrupados por descripción (sin mayúsculas) y unidad; sin los quitados'],
   ], [2600, 6426]),
   ...IMAGEN('mant-indicadores', 1084, 1140, 'Figura 13. Indicadores de mantenimiento de los últimos 90 días (datos de prueba).', 470),
+  H3('Mis órdenes de mantenimiento'),
+  ...PARAQUE('Que la persona de planta que avisa una falla, o a la que le asignan un trabajo, vea en qué quedó sin entrar a todo el módulo de Mantenimiento. Antes avisaba y no tenía forma de saber si alguien lo había tomado.'),
+  P('**Archivos:** `MantenimientoController::misOrdenes()`, vista `mis-ordenes.blade.php`, ruta `mantenimiento.mis-ordenes` (`/mantenimiento/mis-ordenes`), abierta a cualquier usuario logueado. En el menú está en el grupo Operación y en `nav.blade.php` como primer botón, solo para quien **no** tiene el área Mantenimiento (ese sector ya tiene Mis tareas). No agrega tablas.'),
+  TABLA(['Sección', 'De dónde sale'], [
+    ['Asignadas a mí', '`mantenimiento_ordenes` con `responsable_id` = usuario, pendiente o en proceso; primero compromiso vencido, después prioridad y compromiso'],
+    ['Las que avisé', '`autor_id` = usuario y (abierta, o con liberación pendiente, o `updated_at` de los últimos 60 días); las más nuevas primero, hasta 50'],
+    ['Avisar una falla', 'Enlace a `ordenes.nueva` (Registrar hallazgo)'],
+  ], [2400, 6626]),
+  ...IMAGEN('mant-mis-ordenes', 540, 1650, 'Figura 14. Mis órdenes de mantenimiento en el celular a 360 px: una orden asignada y las fallas avisadas con su situación (datos de prueba).', 210),
+  B('**Situación en palabras simples** (se calcula en la vista): Anulada · Resuelta el dd/mm · Trabajo terminado, falta la prueba · En reparación · (responsable) · Recibida, todavía sin responsable · Asignada a (nombre), todavía no empezó.'),
+  H3('Historial del equipo'),
+  ...PARAQUE('La «hoja de vida» de cada máquina en una sola pantalla imprimible: todo lo que le pasó, para una auditoría, para decidir si conviene reparar o reemplazar, o para mostrarle a un proveedor. Antes había que juntar la ficha, las órdenes y los controles por separado.'),
+  P('**Archivos:** `MantenimientoController::maquinaHistorial()` (con las constantes `HISTORIAL_TIPOS`, `HISTORIAL_ORDEN` y `HISTORIAL_EQUIPO`), vista `historial.blade.php`, ruta `mantenimiento.maquinas.historial` (`/mantenimiento/maquinas/{id}/historial`), abierta a cualquier usuario logueado como la ficha (solo lectura). Botón «Historial completo del equipo» en `maquina.blade.php`. No agrega tablas: lee de las que ya existen.'),
+  TABLA(['Tipo', 'De dónde sale'], [
+    ['Preventivos', '`mantenimiento_registros` de las tareas del equipo (los anulados, tachados) y `mantenimiento_historial` con acción `reprogramada`'],
+    ['Órdenes de trabajo', 'Apertura desde `mantenimiento_ordenes` y cada paso desde `mantenimiento_movimientos` (menos `creada`, que ya es la apertura)'],
+    ['Controles', '`mantenimiento_ejecuciones` que no son borrador: Todo OK, con fallas o anulado'],
+    ['Habilitación de uso', '`mantenimiento_decisiones` y `mantenimiento_historial` con acción `frenada`'],
+    ['Documentos', '`mantenimiento_maquina_documentos`: cargado, renovado, anulado y «vencido» si la fecha pasó sin renovarlo ni anularlo antes'],
+    ['Datos del equipo', '`mantenimiento_historial` de la máquina: QR generado o quitado, datos completados'],
+  ], [2400, 6626]),
+  ...IMAGEN('mant-historial', 1515, 1410, 'Figura 15. Historial de un equipo real: filtros por tipo y fecha, y las órdenes importadas del Excel en su fecha real.', 520),
+  B('**Orden de la lista:** del más nuevo al más viejo por fecha, hora (si hay) y orden de lectura; se agrupa por día. Los filtros (`tipo`, `desde`, `hasta`) se validan y se aplican sobre la lista armada; los contadores de cada botón son del total.'),
+  B('**Sin inventar fechas:** si una orden tiene `fecha_inicio` anterior a su `created_at` (las importadas del Excel), la apertura sale en `fecha_inicio`, sin hora, con la aclaración «cargada el …». Lo que no tiene hora sale sin hora.'),
+  B('**Imprimir:** los filtros y los botones llevan `d-print-none`; al pie se imprime quién y cuándo lo imprimió.'),
+  H3('Documentos con vencimiento'),
+  ...PARAQUE('Que los certificados y habilitaciones de los equipos (prueba hidráulica, válvula de seguridad, puesta a tierra, aparatos de izaje) avisen antes de vencer, y que al renovarlos el anterior quede guardado como prueba.'),
+  P('**Archivos:** migración `2026_12_30_100000_mantenimiento_documentos_vencimiento` (solo agrega a `mantenimiento_maquina_documentos`: `fecha_emision`, `vencimiento` con índice, `emisor`, `reemplazado_por_id`, `reemplazado_en`, `reemplazado_nombre`); `MantenimientoOperadorController::documentoCrear()` y `documentoAnular()`; `ChecklistMantenimiento::estadoDocumento()` y `ESTADOS_DOCUMENTO`; vistas `maquina-ficha.blade.php` y `documento-campos.blade.php` (campos compartidos entre Agregar y Renovar).'),
+  ...IMAGEN('mant-documentos', 759, 963, 'Figura 16. Documentos de un equipo: vencido, por vencer, vigente, sin vencimiento y una versión anterior reemplazada (datos de prueba).', 330),
+  B('**Estado** (`estadoDocumento`): anulado → reemplazado → sin vencimiento (no se inventa una fecha) → vencido (fecha pasada) → próximo (dentro de `DIAS_AVISO`, 30 días) → vigente. En la ficha se ordenan vencidos y próximos primero.'),
+  B('**Renovar:** el formulario envía `renueva` con el id del documento actual. Dentro de la misma transacción se crea el nuevo y se marca el anterior con `reemplazado_por_id`, `reemplazado_en` y quién; si otra persona lo renovó o anuló antes, se rechaza y se borra el archivo subido. Queda en `mantenimiento_historial` como `documento_renovado`. Un documento reemplazado no se puede anular ni renovar de nuevo.'),
+  B('**Alerta:** `alertas()` agrega `documentosVencen`: documentos sin anular ni reemplazar, con vencimiento hasta dentro de 30 días, de máquinas activas (hasta 20). El panel los muestra en la tarjeta «Documentos de equipos por vencer»; los vencidos, en rojo.'),
+  OJO('Los documentos cargados antes de esta mejora quedaron sin vencimiento. Para que avisen hay que renovarlos con la fecha: no se completa a ojo.'),
   H3('QR por equipo'),
   P('Cualquier máquina puede tener QR. `qrGenerar` crea un token aleatorio de 40 caracteres (`Str::random(40)`), `qrEtiquetas` dibuja la etiqueta en SVG con la librería endroid/qr-code y `qrQuitar` lo invalida. La ruta `/mantenimiento/qr/{token}` abre el control del equipo; si no puede (checklist sin publicar, equipo frenado o inactivo, varios controles) redirige con un aviso que explica el motivo.'),
   H3('Corregir, informe y alertas'),
   B('**Corregir con motivo:** anula el control original ("Corrección: motivo") y abre una copia en borrador con `corrige_id` y las mismas respuestas. Si el original tenía orden de trabajo, la corrección agrega una nota en esa misma orden en vez de crear otra.'),
   B('**Informe:** `controles.informe`, página imprimible con la firma y la revisión usada.'),
   B('**Avisar una falla:** `avisos.crear` crea una orden (alta si se pidió frenar, media si no), con foto opcional.'),
-  B('**Tablero de alertas** (`MantenimientoController::alertas()`): equipos frenados, controles sin decisión, fallas repetidas de los últimos 30 días, controles pendientes de hoy, órdenes de prioridad alta y vencimientos de operadores.'),
+  B('**Tablero de alertas** (`MantenimientoController::alertas()`): equipos frenados, controles sin decisión, fallas repetidas de los últimos 30 días, controles pendientes de hoy, órdenes de prioridad alta y vencimientos de operadores y documentos de equipos por vencer.'),
   B('**Menú de secciones:** `mantenimiento/nav.blade.php`; en el celular queda contraído en una línea "Secciones: …".'),
   OJO([
     'Los SQL de mantenimiento para el hosting llevan siempre `ENGINE=InnoDB`: el motor por defecto del hosting es MyISAM, que no tiene transacciones ni claves foráneas.',
@@ -653,14 +686,14 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   H2('5.10 Acceso por sector y menú'),
   ...PARAQUE('Que cada persona vea solo lo de su sector: menos opciones, menos confusión y menos datos a la vista de quien no los necesita. Reportar un problema (hallazgo de calidad, falla de mantenimiento) y completar controles queda para todos, porque la ISO pide que cualquiera pueda avisar.'),
   TABLA(['Sector en Club Comofra', 'Qué ve'], [
-    ['Todos (con o sin sector)', 'Operación: Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza, Mis hallazgos de calidad'],
+    ['Todos (con o sin sector)', 'Operación: Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza, Mis hallazgos de calidad y, si no es de Mantenimiento, Mis órdenes de mantenimiento'],
     ['Producción (Prod)', 'Tablero, Planes, Producción móvil, Avance por etapa, Gantt por sector'],
     ['Calidad (Cal)', 'Controles de calidad, Hallazgos de calidad (todos), Secciones por familia'],
     ['Mantenimiento (Mant)', 'Mis tareas y Panel de mantenimiento completo'],
     ['Ventas (Ven)', 'Ventas'],
     ['Administrador (Adm)', 'Todo, incluido ABM (Productos, Clientes, Plazos y calendario)'],
   ], [2800, 6226]),
-  ...IMAGEN('acceso-sector', 1000, 560, 'Figura 14. Usuario del sector Mantenimiento: el menú muestra Operación y Mantenimiento; al abrir una dirección de otro sector ve «Sin acceso».', 520),
+  ...IMAGEN('acceso-sector', 1000, 560, 'Figura 17. Usuario del sector Mantenimiento: el menú muestra Operación y Mantenimiento; al abrir una dirección de otro sector ve «Sin acceso».', 520),
   P('**Cómo funciona:**'),
   B('`User::areas()` arma la lista de áreas a partir de los sectores activos del usuario (sector activo, asignación activa y misma empresa), comparando código y nombre normalizados con `User::AREAS_POR_SECTOR`. Con Administrador devuelve todas. **Solo cuenta el sector**: los roles `admin_empresa` / `admin_sitio` no dan acceso total.'),
   B('**Una sola tabla** al final de `routes/web.php` (`$accesoPorArea`) asigna patrones de nombres de ruta a un área; la primera regla que coincide agrega el middleware `area:<área>` (se admiten varias con «|», por ejemplo `area:produccion|calidad` para las pantallas de la unidad). Lo que no figura queda para cualquier usuario logueado.'),
@@ -701,11 +734,11 @@ test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron`),
     ['`CalidadCargaRapidaTest`, `HallazgosCalidadTest`', 'Autocontrol y hallazgos'],
     ['`TableroPlanesPorEtapaTest`', 'Tablero y detalle de UE'],
     ['`PlanificacionMultipleTest`, `PlanificacionSemanalTest`', 'Planificación'],
-    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector, orden de trabajo completa (parada, repuestos, causa e informe), Mis tareas, Datos faltantes, Cronograma e Indicadores'],
+    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector, orden de trabajo completa (parada, repuestos, causa e informe), Mis tareas, Datos faltantes, Cronograma, Indicadores, Mis órdenes, historial del equipo y documentos con vencimiento'],
     ['`ColorVentaTest`, `PiezasCatalogoTest`', 'Ventas y catálogo de piezas'],
     ['`AccesoPorSectorTest`', 'Áreas según el sector, rutas protegidas, menú, página Sin acceso e inicio según el sector'],
   ], [4000, 5026]),
-  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado (29/12/2026): 137 pruebas correctas, 21 fallas conocidas.'),
+  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado (29/12/2026): 139 pruebas correctas, 21 fallas conocidas.'),
 );
 
 // ===== 7. Cómo trabajamos =====
@@ -761,6 +794,8 @@ const hist = [
   ['27/12/2026', 'Indicadores de Mantenimiento: preventivos, órdenes, parada, causas, horas y repuestos (`bf80b01`)'],
   ['27/12/2026', 'Cronograma mensual de Mantenimiento con reprogramación de preventivos (`1e65541`)'],
   ['29/12/2026', 'Acceso por sector de Club Comofra, página Sin acceso, inicio según el sector y menú colapsable (`ddfbbcf`)'],
+  ['29/12/2026', 'Mis órdenes de mantenimiento para quien no es del sector (`15097ac`)'],
+  ['29/12/2026', 'Historial completo del equipo y documentos con vencimiento y renovación (`04ca9a3`)'],
 ];
 c.push(
   H1('8. Historial de cambios'),
