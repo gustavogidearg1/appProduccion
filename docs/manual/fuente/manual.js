@@ -117,7 +117,7 @@ c.push(
   new Paragraph({ spacing: { after: 600 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: VERDE, space: 8 } }, children: [new TextRun({ text: 'Cómo está armada la aplicación de producción de Comofra, por qué se hizo cada parte y dónde está el código importante.', size: 24, color: GRIS })] }),
   P('**Para quién es:** para Gustavo (responsable del sistema) y para cualquier desarrollador que se sume al proyecto.'),
   P('**Cómo leerlo:** cada capítulo empieza por el **para qué** (lo que ve el usuario en planta, ventas o calidad) y después muestra el **cómo** (archivos, tablas y fragmentos de código). No hace falta leerlo de corrido: los capítulos 1 a 4 dan el mapa general y el 5 se puede consultar módulo por módulo.'),
-  P('**Versión:** diciembre 2026 · último commit documentado: `04ca9a3` (historial del equipo y documentos con vencimiento; antes, Mis órdenes de mantenimiento y acceso por sector).'),
+  P('**Versión:** diciembre 2026 · último commit documentado: `64ebdea` (correo a quien avisó la falla; antes, historial del equipo, documentos con vencimiento, Mis órdenes de mantenimiento y acceso por sector).'),
   P('**Producción:** https://produccion.comofrasrl.com.ar · **Repositorio:** GitHub, rama `main`.'),
 );
 
@@ -636,6 +636,17 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   ], [2400, 6626]),
   ...IMAGEN('mant-mis-ordenes', 540, 1650, 'Figura 14. Mis órdenes de mantenimiento en el celular a 360 px: una orden asignada y las fallas avisadas con su situación (datos de prueba).', 210),
   B('**Situación en palabras simples** (se calcula en la vista): Anulada · Resuelta el dd/mm · Trabajo terminado, falta la prueba · En reparación · (responsable) · Recibida, todavía sin responsable · Asignada a (nombre), todavía no empezó.'),
+  H3('Correo a quien avisó la falla'),
+  ...PARAQUE('Que quien avisa una falla sepa que se recibió y en qué terminó, sin tener que entrar a buscarlo, igual que en Hallazgos de calidad. Cierra el circuito del aviso: la ISO pide que quien detecta un problema tenga respuesta.'),
+  P('**Archivos:** `MantenimientoController::avisarAutor()` y la constante `AVISOS_AUTOR`; vista `resources/views/emails/mantenimiento/autor.blade.php`. No agrega tablas ni clases: el correo es un `Mailable` anónimo, para que en el hosting no haga falta regenerar el autoload de Composer (y para que `Mail::fake()` lo capture en las pruebas).'),
+  TABLA(['Correo', 'Cuándo se manda', 'Qué lleva'], [
+    ['Recibimos tu aviso', 'Al crear la orden: `ordenCrear()` (Registrar hallazgo) y `MantenimientoControlController::avisar()` (Avisar una falla y controles con puntos en Mal)', 'Descripción, prioridad, responsable si ya hay'],
+    ['Tu aviso quedó resuelto', '`ordenActualizar()` con acción `liberar`', 'Solución, prueba y quién liberó'],
+    ['Tu aviso fue anulado', '`ordenActualizar()` con acción `anular`', 'Motivo'],
+  ], [2200, 3900, 2926]),
+  B('**Cuándo no se manda:** si quien actúa es el autor; al recibir, si el responsable es el mismo autor (ya recibe el de asignación); si el usuario está inactivo o su correo no es válido. Si el envío falla se hace `report()` y la carga sigue: nunca se bloquea un aviso por el correo.'),
+  B('**Copia del correo de asignación:** `avisar()` tiene el parámetro `$copiaAutor`. Al crear la orden va en `false`, porque el autor ya recibe el suyo; al reasignar desde planificar, la copia al autor sigue como antes.'),
+  B('**Mensaje en pantalla:** «Te enviamos una copia por correo» o «Se le avisó por correo a quien cargó el hallazgo», solo si el mailer real está configurado (no con `log` ni `array`).'),
   H3('Historial del equipo'),
   ...PARAQUE('La «hoja de vida» de cada máquina en una sola pantalla imprimible: todo lo que le pasó, para una auditoría, para decidir si conviene reparar o reemplazar, o para mostrarle a un proveedor. Antes había que juntar la ficha, las órdenes y los controles por separado.'),
   P('**Archivos:** `MantenimientoController::maquinaHistorial()` (con las constantes `HISTORIAL_TIPOS`, `HISTORIAL_ORDEN` y `HISTORIAL_EQUIPO`), vista `historial.blade.php`, ruta `mantenimiento.maquinas.historial` (`/mantenimiento/maquinas/{id}/historial`), abierta a cualquier usuario logueado como la ficha (solo lectura). Botón «Historial completo del equipo» en `maquina.blade.php`. No agrega tablas: lee de las que ya existen.'),
@@ -734,7 +745,7 @@ test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron`),
     ['`CalidadCargaRapidaTest`, `HallazgosCalidadTest`', 'Autocontrol y hallazgos'],
     ['`TableroPlanesPorEtapaTest`', 'Tablero y detalle de UE'],
     ['`PlanificacionMultipleTest`, `PlanificacionSemanalTest`', 'Planificación'],
-    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector, orden de trabajo completa (parada, repuestos, causa e informe), Mis tareas, Datos faltantes, Cronograma, Indicadores, Mis órdenes, historial del equipo y documentos con vencimiento'],
+    ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector, orden de trabajo completa (parada, repuestos, causa e informe), Mis tareas, Datos faltantes, Cronograma, Indicadores, Mis órdenes, historial del equipo, documentos con vencimiento y correo a quien avisó la falla'],
     ['`ColorVentaTest`, `PiezasCatalogoTest`', 'Ventas y catálogo de piezas'],
     ['`AccesoPorSectorTest`', 'Áreas según el sector, rutas protegidas, menú, página Sin acceso e inicio según el sector'],
   ], [4000, 5026]),
@@ -796,6 +807,7 @@ const hist = [
   ['29/12/2026', 'Acceso por sector de Club Comofra, página Sin acceso, inicio según el sector y menú colapsable (`ddfbbcf`)'],
   ['29/12/2026', 'Mis órdenes de mantenimiento para quien no es del sector (`15097ac`)'],
   ['29/12/2026', 'Historial completo del equipo y documentos con vencimiento y renovación (`04ca9a3`)'],
+  ['29/12/2026', 'Correo a quien avisó la falla: recibido, resuelto y anulado (`64ebdea`)'],
 ];
 c.push(
   H1('8. Historial de cambios'),

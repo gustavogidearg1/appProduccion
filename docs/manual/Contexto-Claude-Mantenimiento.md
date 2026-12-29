@@ -241,6 +241,30 @@ Es para la gente de planta que avisa fallas o a la que le asignan un trabajo, si
 
 Quien es del sector Mantenimiento o Administrador no la ve, porque ya tiene **Mis tareas**.
 
+## Correos a quien avisó la falla
+
+Quien carga un hallazgo de mantenimiento recibe su propio correo, igual que en Hallazgos de calidad. Le llega a la dirección de correo que tiene en Club Comofra.
+
+1. **Al cargarlo**: "Recibimos tu aviso OT-123", con lo que cargó, el equipo, la prioridad y el responsable, si ya tiene uno. Llega por los tres caminos:
+   - Hallazgo de mantenimiento;
+   - Avisar una falla, desde Control de equipos o el QR;
+   - un control con puntos en Mal.
+   
+   En pantalla aparece "Te enviamos una copia por correo".
+2. **Cuando Mantenimiento libera la orden** (prueba aprobada): "Tu aviso OT-123 quedó resuelto", con qué se hizo, la prueba y quién la liberó.
+3. **Si se anula**: "Tu aviso OT-123 fue anulado", con el motivo. Si el problema sigue, hay que volver a avisarlo.
+
+Cada correo trae enlaces a **Mis órdenes de mantenimiento** y a la orden.
+
+No se manda el correo:
+- a quien hace la acción (por ejemplo, si el supervisor anula una orden que cargó él mismo);
+- al cargar, si quien avisó es también el responsable de la orden;
+- a quien no tiene un correo válido en Club Comofra.
+
+Si el envío falla, la carga se guarda igual.
+
+El correo de asignación al responsable ya no lleva a quien avisó en copia, porque ahora recibe el suyo. Si después se reasigna la orden, la copia le sigue llegando.
+
 ## Datos faltantes (supervisor)
 
 **Dónde:** Panel de mantenimiento › botón **Datos faltantes** (https://produccion.comofrasrl.com.ar/mantenimiento/datos-faltantes). Solo para el sector Mantenimiento o Administrador.
@@ -410,6 +434,7 @@ Cada alerta lleva a la pantalla donde se resuelve.
 - **Cronograma mensual** e **Indicadores** quedaron terminados el 29/12/2026.
 - **Acceso por sector** (29/12/2026): cada usuario ve solo lo de su sector de Club Comofra y el menú se contrae por grupo. Antes de usarlo hay que revisar los sectores asignados a cada persona.
 - **Mis órdenes de mantenimiento**, **Historial del equipo** y **Documentos con vencimiento** quedaron terminados el 29/12/2026.
+- **Correo a quien avisó la falla** (29/12/2026): le llega al cargarla, cuando se resuelve y si se anula.
 - En estudio: registrar los **servicios de proveedores externos** dentro de la orden y del preventivo (proveedor, remito, informe en PDF y evaluación al liberar). Está la maqueta; falta que Mantenimiento confirme las definiciones. No está disponible todavía.
 - De unos 465 preventivos, la mayoría (alrededor de 406) todavía no tiene fecha: se completan en Datos faltantes. Las máquinas todavía no tienen cargados serie, modelo, año ni horómetro.
 
@@ -427,7 +452,7 @@ Próximos pasos:
 - Fase 3: el cronograma mensual ya está hecho. Falta repuestos y stock.
 - Fase 4: los indicadores ya están hechos. Falta la ayuda dentro de la app.
 
-El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimiento, el historial del equipo y los documentos con vencimiento se adelantaron y ya están hechos.
+El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimiento, el historial del equipo, los documentos con vencimiento y el correo a quien avisó la falla se adelantaron y ya están hechos.
 
 ## Preguntas frecuentes
 
@@ -463,6 +488,8 @@ El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimient
 - **El menú tiene grupos cerrados.** Tocá el título del grupo para abrirlo o cerrarlo.
 - **¿Puedo usar el usuario de un compañero?** No. La firma es personal, y un usuario compartido invalida el registro.
 - **Avisé una falla, ¿cómo sé qué pasó?** Entrá a Operación › **Mis órdenes de mantenimiento** › "Las que avisé". Cada una dice en qué está: recibida, asignada, en reparación, falta la prueba o resuelta.
+- **Avisé una falla y no me llegó el correo.** Revisá spam y que tu correo esté bien cargado en Club Comofra. Si sos el responsable de esa orden, no te llega el de "Recibimos tu aviso". Igual podés ver el estado en Mis órdenes de mantenimiento.
+- **¿Me avisan cuando se arregla lo que avisé?** Sí. Cuando Mantenimiento libera la orden te llega "Tu aviso quedó resuelto", con lo que se hizo. Si la anulan, te llega el motivo.
 - **No veo "Mis órdenes de mantenimiento" en el menú.** Sos del sector Mantenimiento o Administrador: usá **Mis tareas**, que tiene tus órdenes y más.
 - **¿Dónde veo todo lo que le pasó a un equipo?** En la ficha de la máquina › **Historial completo del equipo**. Se puede filtrar por tipo y fechas, e imprimir.
 - **En el historial una orden vieja dice "cargada el 15/11/2026".** Es del historial importado del Excel: la fecha que se muestra es la real de inicio y la aclaración dice cuándo se cargó en la app.
