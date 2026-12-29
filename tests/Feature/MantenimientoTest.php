@@ -20,8 +20,57 @@ class MantenimientoTest extends TestCase {
   (require database_path('migrations/2026_12_27_100000_mantenimiento_controles_movil.php'))->up();
   (require database_path('migrations/2026_12_28_100000_mantenimiento_ordenes_completas.php'))->up();
   (require database_path('migrations/2026_12_29_100000_mantenimiento_cronograma.php'))->up();
+  (require database_path('migrations/2026_12_30_100000_mantenimiento_documentos_vencimiento.php'))->up();
   Schema::connection('club_comofra')->create('users',function($t){$t->id();$t->string('name');$t->string('email')->nullable();$t->boolean('activo');$t->unsignedBigInteger('company_id');});
   $u=new MantenimientoAdminPrueba; $u->forceFill(['id'=>1,'name'=>'Prueba','activo'=>true,'company_id'=>1]); $this->actingAs($u);
+ }
+ public function test_documentos_con_vencimiento_renovacion_e_historial_del_equipo(): void {
+  $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-29 10:00:00'));
+  $this->post('/mantenimiento/maquinas',['numero'=>'AE1','nombre'=>'Autoelevador','grado'=>1,'estado'=>'activa'])->assertRedirect();
+  $id=DB::table('mantenimiento_maquinas')->value('id');
+  // Sin vencimiento: no se inventa uno.
+  $this->post("/mantenimiento/maquinas/$id/documentos",['titulo'=>'Manual de operación','tipo'=>'manual','url'=>'https://ejemplo.com/manual.pdf'])->assertRedirect();
+  $this->post("/mantenimiento/maquinas/$id/documentos",['titulo'=>'Certificado de izaje','tipo'=>'certificado','url'=>'https://ejemplo.com/c1.pdf','emisor'=>'Ente certificador','fecha_emision'=>'2026-01-10','vencimiento'=>'2026-01-05'])->assertSessionHasErrors('vencimiento');
+  $this->post("/mantenimiento/maquinas/$id/documentos",['titulo'=>'Certificado de izaje','tipo'=>'certificado','url'=>'https://ejemplo.com/c1.pdf','emisor'=>'Ente certificador','fecha_emision'=>'2026-01-10','vencimiento'=>'2027-01-10'])->assertRedirect();
+  $viejo=DB::table('mantenimiento_maquina_documentos')->where('titulo','Certificado de izaje')->first();
+  $this->assertNull(DB::table('mantenimiento_maquina_documentos')->where('titulo','Manual de operación')->value('vencimiento'));
+  $this->get("/mantenimiento/maquinas/$id")->assertOk()->assertSee('Vence pronto')->assertSee('10/01/2027')->assertSee('Ente certificador')->assertSee('Historial completo del equipo');
+  $this->get('/mantenimiento')->assertOk()->assertSee('Documentos de equipos por vencer')->assertSee('Certificado de izaje vence el 10/01/2027');
+  // Renovar: el nuevo reemplaza al anterior, que queda guardado.
+  $this->post("/mantenimiento/maquinas/$id/documentos",['titulo'=>'Certificado de izaje 2027','tipo'=>'certificado','url'=>'https://ejemplo.com/c2.pdf','vencimiento'=>'2028-01-10','renueva'=>$viejo->id])->assertRedirect()->assertSessionHas('success');
+  $viejo=DB::table('mantenimiento_maquina_documentos')->find($viejo->id);
+  $nuevo=DB::table('mantenimiento_maquina_documentos')->where('titulo','Certificado de izaje 2027')->first();
+  $this->assertSame($nuevo->id,(int)$viejo->reemplazado_por_id); $this->assertNotNull($viejo->reemplazado_en);
+  $this->assertSame(3,DB::table('mantenimiento_maquina_documentos')->count());
+  // No se renueva dos veces el mismo ni se anula uno reemplazado.
+  $this->post("/mantenimiento/maquinas/$id/documentos",['titulo'=>'Otra vez','tipo'=>'certificado','url'=>'https://ejemplo.com/c3.pdf','renueva'=>$viejo->id])->assertSessionHasErrors('renueva');
+  $this->post("/mantenimiento/maquinas/$id/documentos/{$viejo->id}/anular",['motivo'=>'Error'])->assertNotFound();
+  $this->get('/mantenimiento')->assertDontSee('Documentos de equipos por vencer');
+  $this->get("/mantenimiento/maquinas/$id")->assertSee('Versiones anteriores y anulados (1)')->assertSee('Vigente');
+  // Un documento vencido aparece en rojo en el tablero.
+  DB::table('mantenimiento_maquina_documentos')->insert(['maquina_id'=>$id,'titulo'=>'Medición puesta a tierra','tipo'=>'certificado','url'=>'https://ejemplo.com/pat.pdf','vencimiento'=>'2026-12-01','autor_id'=>1,'autor_nombre'=>'Prueba','created_at'=>'2025-12-01 09:00:00','updated_at'=>now()]);
+  $this->get('/mantenimiento')->assertSee('Medición puesta a tierra venció el 01/12/2026');
+  // Historial: junta preventivos, órdenes, controles y documentos, del más nuevo al más viejo.
+  $this->post("/mantenimiento/maquinas/$id/tareas",['nombre'=>'Cambio de aceite','frecuencia_dias'=>90,'activa'=>1])->assertRedirect();
+  $t=DB::table('mantenimiento_tareas')->value('id');
+  $this->post("/mantenimiento/maquinas/$id/tareas/$t/registros",['version'=>1,'fecha'=>'2026-12-20','intervencion'=>'Aceite cambiado','horas'=>1.5])->assertRedirect();
+  DB::table('mantenimiento_ordenes')->insert(['company_id'=>1,'maquina_id'=>$id,'titulo'=>'Pierde aceite','descripcion'=>'Mancha en el piso','prioridad'=>'media','estado'=>'finalizada','autor_id'=>1,'autor_nombre'=>'Operario','created_at'=>'2026-12-10 08:30:00','updated_at'=>now()]);
+  $ot=DB::table('mantenimiento_ordenes')->max('id');
+  DB::table('mantenimiento_movimientos')->insert(['orden_id'=>$ot,'accion'=>'finalizar','detalle'=>'Se cambió el retén','fecha'=>'2026-12-11','autor_id'=>1,'autor_nombre'=>'Técnico','created_at'=>now()]);
+  $r=$this->get("/mantenimiento/maquinas/$id/historial")->assertOk()->assertDontSee('@include(')
+   ->assertSeeInOrder(['Documento renovado: Certificado de izaje 2027','Preventivo: Cambio de aceite','Aceite cambiado','OT-'.$ot.' · Trabajo terminado','Se cambió el retén','OT-'.$ot.' abierta: Pierde aceite','Documento vencido: Medición puesta a tierra']);
+  $r->assertViewHas('conteo',fn($c)=>$c['preventivo']==1 && $c['orden']==2 && $c['documento']==5);
+  $this->get("/mantenimiento/maquinas/$id/historial?tipo=orden")->assertOk()->assertSee('Pierde aceite')->assertDontSee('Aceite cambiado');
+  $this->get("/mantenimiento/maquinas/$id/historial?desde=2026-12-15&hasta=2026-12-25")->assertOk()->assertSee('Aceite cambiado')->assertDontSee('Pierde aceite');
+  $this->get("/mantenimiento/maquinas/$id/historial?desde=2026-12-25&hasta=2026-12-01")->assertSessionHasErrors('hasta');
+  // Quien no es de Mantenimiento ve el historial (solo lectura) pero no puede cargar documentos.
+  $u=new class extends User { public function administraAvancesGlobales(): bool { return false; } };
+  $u->forceFill(['id'=>2,'name'=>'Operario','activo'=>true,'company_id'=>1]); $u->setRelation('sectors',collect()); $this->actingAs($u);
+  $this->get("/mantenimiento/maquinas/$id/historial")->assertOk()->assertSee('Pierde aceite');
+  $this->post("/mantenimiento/maquinas/$id/documentos",['titulo'=>'X','tipo'=>'otro','url'=>'https://ejemplo.com/x.pdf'])->assertForbidden();
+  DB::table('mantenimiento_maquinas')->where('id',$id)->update(['company_id'=>2]);
+  $this->get("/mantenimiento/maquinas/$id/historial")->assertNotFound();
+  $this->travelBack();
  }
  public function test_graficos_respetan_empresa_y_fechas_de_cierre(): void {
   $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-13'));

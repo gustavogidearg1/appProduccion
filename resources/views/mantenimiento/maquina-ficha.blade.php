@@ -44,14 +44,25 @@
 <div class="col-lg-6"><div class="card h-100"><div class="card-body">
 <h2 class="h5">Manuales y documentos</h2>
 @include('mantenimiento.ayuda',['que'=>'Manual del fabricante, despiece, certificados y habilitaciones del equipo.','porque'=>'El operador y Mantenimiento deben tener a mano las instrucciones del fabricante (ISO 9001, 7.5 Información documentada).'])
-<ul class="list-unstyled mt-2">@forelse($documentos as $doc)<li class="py-1 {{ $doc->anulado_en ? 'text-decoration-line-through text-body-secondary' : '' }}"><i class="bi {{ $doc->url ? 'bi-link-45deg' : 'bi-file-earmark-pdf' }}"></i>
-@if($doc->url)<a href="{{ $doc->url }}" target="_blank" rel="noopener noreferrer">{{ $doc->titulo }}</a>@else<a href="{{ route('mantenimiento.documentos.ver',[$m->id,$doc->id]) }}" target="_blank">{{ $doc->titulo }}</a>@endif
-<small class="text-body-secondary">· {{ $C::DOCUMENTOS[$doc->tipo] ?? $doc->tipo }}</small>
-@if($doc->anulado_en)<small> · Anulado: {{ $doc->motivo_anulacion }}</small>@elseif($editar)<details class="d-inline-block ms-2"><summary class="small text-danger">Anular</summary><form method="post" action="{{ route('mantenimiento.documentos.anular',[$m->id,$doc->id]) }}" class="d-flex gap-1">@csrf<input class="form-control form-control-sm" name="motivo" required minlength="3" placeholder="Motivo"><button class="btn btn-sm btn-outline-danger">Anular</button></form></details>@endif</li>
+@php($docActivos = $documentos->whereNotIn('estado', ['anulado','reemplazado'])->sortBy(fn ($d) => [['vencido'=>0,'proximo'=>1,'vigente'=>2][$d->estado] ?? 3, $d->titulo]))
+@php($docViejos = $documentos->whereIn('estado', ['anulado','reemplazado']))
+@php($verDoc = fn ($doc) => $doc->url ? $doc->url : route('mantenimiento.documentos.ver',[$m->id,$doc->id]))
+<ul class="list-unstyled mt-2">@forelse($docActivos as $doc)<li class="py-2 border-bottom"><i class="bi {{ $doc->url ? 'bi-link-45deg' : 'bi-file-earmark-pdf' }}"></i>
+<a href="{{ $verDoc($doc) }}" target="_blank" rel="noopener noreferrer">{{ $doc->titulo }}</a>
+<small class="text-body-secondary">· {{ $C::DOCUMENTOS[$doc->tipo] ?? $doc->tipo }}@if($doc->emisor) · {{ $doc->emisor }}@endif</small>
+@if($doc->estado !== 'sin_vencimiento')<br><span class="badge {{ $C::ESTADOS_DOCUMENTO[$doc->estado][1] }}">{{ $C::ESTADOS_DOCUMENTO[$doc->estado][0] }}</span> <small>{{ $doc->estado === 'vencido' ? 'Venció' : 'Vence' }} el {{ \Carbon\Carbon::parse($doc->vencimiento)->format('d/m/Y') }}@if($doc->fecha_emision) · emitido el {{ \Carbon\Carbon::parse($doc->fecha_emision)->format('d/m/Y') }}@endif</small>@endif
+@if($editar)<div class="d-flex flex-wrap gap-3 mt-1">
+<details><summary class="small text-primary">Renovar</summary><form method="post" enctype="multipart/form-data" action="{{ route('mantenimiento.documentos.crear',$m->id) }}" class="mt-2">@csrf<input type="hidden" name="renueva" value="{{ $doc->id }}">
+<p class="small text-body-secondary mb-2">Cargá el documento nuevo. El actual queda como versión anterior en el historial.</p>
+@include('mantenimiento.documento-campos',['doc'=>$doc])<button class="btn btn-sm btn-primary mt-2">Guardar renovación</button></form></details>
+<details><summary class="small text-danger">Anular</summary><form method="post" action="{{ route('mantenimiento.documentos.anular',[$m->id,$doc->id]) }}" class="d-flex gap-1 mt-1">@csrf<input class="form-control form-control-sm" name="motivo" required minlength="3" placeholder="Motivo" aria-label="Motivo"><button class="btn btn-sm btn-outline-danger">Anular</button></form></details>
+</div>@endif</li>
 @empty<li class="text-body-secondary">Sin documentos cargados.</li>@endforelse</ul>
+@if($docViejos->isNotEmpty())<details class="mb-2"><summary class="small">Versiones anteriores y anulados ({{ $docViejos->count() }})</summary><ul class="list-unstyled small mt-1 mb-0">@foreach($docViejos as $doc)
+<li class="py-1 text-body-secondary"><a class="link-secondary" href="{{ $verDoc($doc) }}" target="_blank" rel="noopener noreferrer">{{ $doc->titulo }}</a>@if($doc->vencimiento) · vencía el {{ \Carbon\Carbon::parse($doc->vencimiento)->format('d/m/Y') }}@endif ·
+@if($doc->estado === 'reemplazado')Reemplazado el {{ \Carbon\Carbon::parse($doc->reemplazado_en)->format('d/m/Y') }} por {{ $doc->reemplazado_nombre }}@else Anulado: {{ $doc->motivo_anulacion }}@endif</li>@endforeach</ul></details>@endif
 @if($editar)<details><summary>Agregar documento o link</summary><form method="post" enctype="multipart/form-data" action="{{ route('mantenimiento.documentos.crear',$m->id) }}" class="mt-2">@csrf
-<div class="row g-2"><div class="col-md-7"><input class="form-control" name="titulo" required maxlength="255" placeholder="Título (ej. Manual de operación)"></div><div class="col-md-5"><select class="form-select" name="tipo">@foreach($C::DOCUMENTOS as $k=>$v)<option value="{{ $k }}">{{ $v }}</option>@endforeach</select></div>
-<div class="col-12"><input class="form-control" name="url" type="url" placeholder="Link (https://...)"></div><div class="col-12"><label class="form-label small">o archivo PDF / imagen (máx. 20 MB)</label><input class="form-control" type="file" name="archivo" accept=".pdf,image/*"></div></div>
+@include('mantenimiento.documento-campos',['doc'=>null])
 <button class="btn btn-primary mt-2">Agregar</button></form></details>@endif
 </div></div></div>
 <div class="col-lg-6"><div class="card h-100"><div class="card-body">

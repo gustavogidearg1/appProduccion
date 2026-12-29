@@ -3,7 +3,7 @@
 <h1>Mantenimiento</h1><p class="text-muted">Plan preventivo, intervenciones y seguimiento de fallas.</p>
 @include('mantenimiento.nav')
 @php($a = $alertas)
-@php($hayAlertas = $a['frenados']->isNotEmpty() || $a['sinDecision']->isNotEmpty() || $a['fallas']->isNotEmpty() || $a['pendientesHoy']->isNotEmpty() || $a['ordenesAlta']->isNotEmpty() || $a['vencimientos']->isNotEmpty())
+@php($hayAlertas = $a['frenados']->isNotEmpty() || $a['sinDecision']->isNotEmpty() || $a['fallas']->isNotEmpty() || $a['pendientesHoy']->isNotEmpty() || $a['ordenesAlta']->isNotEmpty() || $a['vencimientos']->isNotEmpty() || $a['documentosVencen']->isNotEmpty())
 <h2 class="h5 mt-3">Alertas de la maquinaria</h2>
 @if(!$hayAlertas)
 <div class="alert alert-success">Sin alertas: no hay equipos frenados, fallas en los últimos 30 días ni controles de hoy pendientes.</div>
@@ -29,6 +29,10 @@
 @if($a['ordenesAlta']->isNotEmpty())
 <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body"><h3 class="h6">Órdenes de prioridad alta abiertas</h3>
 <ul class="list-unstyled small mb-0">@foreach($a['ordenesAlta'] as $o)<li class="py-1"><a href="{{ route('mantenimiento.ordenes.ver',$o->id) }}">OT-{{ $o->id }} · {{ \Illuminate\Support\Str::limit($o->titulo, 70) }}</a> <span class="text-body-secondary">· {{ str_replace('_',' ',$o->estado) }}</span></li>@endforeach</ul></div></div></div>
+@endif
+@if($a['documentosVencen']->isNotEmpty())
+<div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body"><h3 class="h6"><i class="bi bi-file-earmark-medical"></i> Documentos de equipos por vencer ({{ $a['documentosVencen']->count() }})</h3>
+<ul class="list-unstyled small mb-0">@foreach($a['documentosVencen'] as $d)@php($vencido = $d->vencimiento < today()->toDateString())<li class="py-1"><a href="{{ route('mantenimiento.maquinas.ver',$d->maquina_id) }}">{{ $d->numero }} · {{ $d->nombre }}</a><br><span class="{{ $vencido ? 'text-danger fw-bold' : 'text-body-secondary' }}">{{ $d->titulo }} {{ $vencido ? 'venció' : 'vence' }} el {{ \Carbon\Carbon::parse($d->vencimiento)->format('d/m/Y') }}</span></li>@endforeach</ul></div></div></div>
 @endif
 @if($a['vencimientos']->isNotEmpty())
 <div class="col-md-6 col-xl-4"><div class="card h-100"><div class="card-body"><h3 class="h6">Operadores con vencimientos</h3>

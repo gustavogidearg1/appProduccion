@@ -103,4 +103,18 @@ class ChecklistMantenimiento
         }
         return $r;
     }
+
+    // Estado de un documento del equipo. Sin fecha de vencimiento no se inventa una: queda "sin_vencimiento".
+    public static function estadoDocumento(object $doc, ?string $hoy = null): string
+    {
+        if ($doc->anulado_en ?? null) return 'anulado';
+        if ($doc->reemplazado_en ?? null) return 'reemplazado';
+        if (!($doc->vencimiento ?? null)) return 'sin_vencimiento';
+        $hoy = CarbonImmutable::parse($hoy ?? today()->toDateString()); $v = CarbonImmutable::parse($doc->vencimiento);
+        return $v->lt($hoy) ? 'vencido' : ($v->lte($hoy->addDays(self::DIAS_AVISO)) ? 'proximo' : 'vigente');
+    }
+    public const ESTADOS_DOCUMENTO = [
+        'vigente' => ['Vigente', 'bg-success'], 'proximo' => ['Vence pronto', 'bg-warning text-dark'], 'vencido' => ['Vencido', 'bg-danger'],
+        'sin_vencimiento' => ['Sin vencimiento', 'bg-light text-dark border'], 'reemplazado' => ['Reemplazado', 'bg-secondary'], 'anulado' => ['Anulado', 'bg-secondary'],
+    ];
 }

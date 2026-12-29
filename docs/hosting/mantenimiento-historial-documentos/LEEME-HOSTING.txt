@@ -1,0 +1,46 @@
+﻿PAQUETE: MANTENIMIENTO - HISTORIAL DEL EQUIPO Y DOCUMENTOS CON VENCIMIENTO
+
+ANTES: tienen que estar instalados los paquetes "acceso-por-sector" y "mantenimiento-mis-ordenes"
+(este paquete trae MantenimientoController.php y routes/mantenimiento.php completos, que ya incluyen esos cambios).
+Si alguno no se subió, subirlo primero.
+
+QUÉ CAMBIA
+- Ficha de la máquina: botón "Historial completo del equipo" (/mantenimiento/maquinas/{id}/historial).
+  Una sola línea de tiempo, del más nuevo al más viejo: preventivos, órdenes de trabajo (apertura y cada paso),
+  controles con checklist, equipo frenado y decisiones del supervisor, documentos (cargados, renovados,
+  anulados, vencidos) y cambios del equipo (QR, datos completados).
+  * Filtros por tipo y por fechas (desde / hasta), y botón "Imprimir" para una auditoría.
+  * Las órdenes importadas del Excel salen en su fecha real (la de inicio), con la aclaración "cargada el ...".
+  * Lo que no tiene hora sale sin hora. No se inventan datos. Lo puede ver cualquiera (solo lectura).
+- Documentos del equipo: al cargar uno se puede poner "Emitido por", "Fecha de emisión" y "Vence".
+  * Si vence, la ficha muestra Vigente / Vence pronto (30 días antes) / Vencido.
+  * "Renovar": se carga el documento nuevo y el anterior queda como versión anterior (no se borra).
+  * El panel de mantenimiento muestra la alerta "Documentos de equipos por vencer" (solo equipos activos).
+  * Los documentos que ya estaban cargados quedan "sin vencimiento" hasta que alguien los renueve con fecha.
+
+HAY SQL: agrega 6 columnas y un índice a mantenimiento_maquina_documentos. No borra ni cambia datos.
+No hay clases nuevas (no hace falta autoload).
+
+ORDEN (importante: primero el SQL, después los archivos)
+1. phpMyAdmin > base comofras_appprod_verif > pestaña SQL > pegar 01-estructura-documentos-vencimiento.sql > Continuar.
+   El control final tiene que dar: columnas 6, con_vencimiento 0, cronograma_instalado 1, migracion 1.
+   Si da error: copiar el renglón "#número - mensaje" y avisar. No seguir con el paso 2.
+2. Copia de seguridad de los archivos de la lista de abajo.
+3. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+4. Verificar:
+   - Entrar a la ficha del tractor (o cualquier equipo) > "Historial completo del equipo". Se ven sus órdenes y controles.
+   - En la ficha, "Agregar documento o link": aparecen los campos "Emitido por", "Fecha de emisión" y "Vence".
+   Si la dirección del historial da "404", la caché de rutas está vieja: borrar bootstrap/cache/routes-v7.php
+   si existe, o vaciar la caché desde el panel, o avisar.
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/MantenimientoController.php
+  app/Http/Controllers/MantenimientoOperadorController.php
+  app/Services/ChecklistMantenimiento.php
+  routes/mantenimiento.php
+  database/migrations/2026_12_30_100000_mantenimiento_documentos_vencimiento.php   (nuevo, para que el registro de migraciones coincida)
+  resources/views/mantenimiento/historial.blade.php                                (nuevo)
+  resources/views/mantenimiento/documento-campos.blade.php                         (nuevo)
+  resources/views/mantenimiento/maquina.blade.php
+  resources/views/mantenimiento/maquina-ficha.blade.php
+  resources/views/mantenimiento/index.blade.php

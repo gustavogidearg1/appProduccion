@@ -2,6 +2,7 @@
 @section('content')
 <h1>{{ $m->numero }} · {{ $m->nombre }}</h1><p>{{ $m->sector }} · {{ $m->marca }} · Grado {{ $m->grado }} · {{ str_replace('_',' ',$m->estado) }}</p>@include('mantenimiento.nav')
 @if($editar)<details class="card p-3 mb-3"><summary>Editar máquina</summary><form method="post" action="{{ route('mantenimiento.maquinas.guardar',$m->id) }}">@csrf<input type="hidden" name="version" value="{{ $m->version }}">@include('mantenimiento.maquina-campos')<button class="btn btn-primary mt-3">Guardar datos</button></form></details>@endif
+<div class="mb-3"><a class="btn btn-outline-primary" href="{{ route('mantenimiento.maquinas.historial',$m->id) }}"><i class="bi bi-clock-history"></i> Historial completo del equipo</a></div>
 @include('mantenimiento.maquina-ficha')
 <h2 class="h4">Tareas preventivas</h2>
 @foreach($tareas as $t)<div class="card card-body mb-3"><h3 class="h5">{{ $t->nombre }} @unless($t->activa)<span class="badge bg-secondary">Inactiva</span>@endunless</h3><p>{{ $t->instrucciones }}</p><p>Frecuencia: {{ $t->frecuencia_dias ? $t->frecuencia_dias.' días' : 'Sin frecuencia numérica' }} {{ $t->frecuencia_detalle }} · Próxima fecha: <strong>{{ $t->prevision['fecha'] ?: 'Sin definir' }}</strong>@if($t->fecha_programada ?? null) <span class="text-body-secondary">(reprogramada en el cronograma)</span>@endif · {{ $etiquetas[$t->prevision['estado']] }}</p>

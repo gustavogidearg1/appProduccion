@@ -18,6 +18,7 @@ Route::middleware('auth')->prefix('mantenimiento')->name('mantenimiento.')->grou
     Route::get('/maquinas/nueva', [M::class,'maquinaForm'])->name('maquinas.nueva');
     Route::post('/maquinas', [M::class,'maquinaGuardar'])->name('maquinas.crear');
     Route::get('/maquinas/{id}', [M::class,'maquina'])->whereNumber('id')->name('maquinas.ver');
+    Route::get('/maquinas/{id}/historial', [M::class,'maquinaHistorial'])->whereNumber('id')->name('maquinas.historial');
     Route::post('/maquinas/{id}', [M::class,'maquinaGuardar'])->whereNumber('id')->name('maquinas.guardar');
     Route::post('/maquinas/{id}/tareas', [M::class,'tareaGuardar'])->whereNumber('id')->name('tareas.crear');
     Route::post('/maquinas/{id}/tareas/{tarea}', [M::class,'tareaGuardar'])->whereNumber(['id','tarea'])->name('tareas.guardar');

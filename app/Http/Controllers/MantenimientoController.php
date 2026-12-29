@@ -127,7 +127,11 @@ class MantenimientoController extends Controller
             $mal = collect(\App\Services\ChecklistMantenimiento::vencimientos($op))->whereIn('estado', ['vencido','proximo']);
             if ($mal->isNotEmpty()) $vencimientos->push((object) ['nombre' => $op->user_nombre ?? ('Usuario #'.$op->user_id), 'items' => $mal->values()]);
         }
-        return compact('frenados','sinDecision','fallas','pendientesHoy','ordenesAlta','vencimientos');
+        // Documentos del equipo (certificados, habilitaciones) vencidos o que vencen en los próximos días. Solo los vigentes: ni anulados ni reemplazados.
+        $documentosVencen = DB::table('mantenimiento_maquina_documentos as d')->join('mantenimiento_maquinas as m','m.id','=','d.maquina_id')->where('m.company_id', $e)->where('m.estado','activa')
+            ->whereNull('d.anulado_en')->whereNull('d.reemplazado_en')->whereNotNull('d.vencimiento')->where('d.vencimiento','<=', today()->addDays(\App\Services\ChecklistMantenimiento::DIAS_AVISO)->toDateString())
+            ->orderBy('d.vencimiento')->limit(20)->get(['d.id','d.titulo','d.vencimiento','m.id as maquina_id','m.numero','m.nombre']);
+        return compact('frenados','sinDecision','fallas','pendientesHoy','ordenesAlta','vencimientos','documentosVencen');
     }
     public function maquinaForm(Request $q) { $this->escritura($q); $m=null; return view('mantenimiento.maquina-form',compact('m')+['editarMant'=>true]); }
     public function maquinaGuardar(Request $q, ?int $id = null)
@@ -148,12 +152,76 @@ class MantenimientoController extends Controller
         foreach ($tareas as $t) { $ultima=$registros->where('tarea_id',$t->id)->whereNull('anulado_en')->max('fecha'); $t->prevision=Estado::calcular($ultima,$t->frecuencia_dias,$t->fecha_inicial,null,$t->fecha_programada ?? null); }
         $tiposMaquina=DB::table('mantenimiento_tipos_maquina')->where('company_id',$m->company_id)->where('activo',true)->orderBy('nombre')->get(['id','nombre']);
         $tipoMaquina=$tiposMaquina->firstWhere('id',$m->tipo_maquina_id);
-        $documentos=DB::table('mantenimiento_maquina_documentos')->where('maquina_id',$id)->orderByRaw('anulado_en is null desc')->orderBy('titulo')->get();
+        $documentos=DB::table('mantenimiento_maquina_documentos')->where('maquina_id',$id)->orderBy('titulo')->orderByDesc('id')->get()->each(fn ($d) => $d->estado=\App\Services\ChecklistMantenimiento::estadoDocumento($d));
         $checklists=\App\Services\ChecklistMantenimiento::aplicables($m);
         $controles=DB::table('mantenimiento_ejecuciones as x')->join('mantenimiento_checklists as c','c.id','=','x.checklist_id')->where('x.maquina_id',$id)->where('x.estado','!=','borrador')->select('x.*','c.nombre as checklist_nombre')->orderByDesc('x.fecha')->orderByDesc('x.id')->limit(15)->get();
         $decisiones=DB::table('mantenimiento_decisiones')->where('maquina_id',$id)->orderByDesc('id')->limit(10)->get();
         $esOperador=DB::table('mantenimiento_operadores')->where('company_id',$m->company_id)->where('user_id',$q->user()->id)->exists();
         return view('mantenimiento.maquina',compact('m','editar','tareas','registros','etiquetas','tiposMaquina','tipoMaquina','documentos','checklists','controles','decisiones','esOperador'));
+    }
+    // Historial del equipo: todo lo que le pasó en una sola línea de tiempo (preventivos, órdenes, controles, habilitación, documentos).
+    // Solo muestra lo registrado: lo que no tiene hora figura sin hora; nada se estima.
+    public const HISTORIAL_TIPOS = ['preventivo' => ['Preventivos', 'bi-tools'], 'orden' => ['Órdenes de trabajo', 'bi-wrench-adjustable'], 'control' => ['Controles', 'bi-clipboard-check'],
+        'habilitacion' => ['Habilitación de uso', 'bi-sign-stop'], 'documento' => ['Documentos', 'bi-file-earmark-text'], 'equipo' => ['Datos del equipo', 'bi-gear']];
+    private const HISTORIAL_ORDEN = ['planificar' => 'Planificada', 'iniciar' => 'Trabajo iniciado', 'finalizar' => 'Trabajo terminado', 'liberar' => 'Prueba aprobada: equipo liberado', 'rechazar' => 'Prueba no aprobada',
+        'anular' => 'Orden anulada', 'reabrir' => 'Orden reabierta', 'nota' => 'Nota', 'editar' => 'Orden editada'];
+    private const HISTORIAL_EQUIPO = ['frenada' => ['habilitacion', 'Equipo frenado: no usar'], 'qr_generado' => ['equipo', 'QR generado'], 'qr_regenerado' => ['equipo', 'QR generado de nuevo'],
+        'qr_quitado' => ['equipo', 'QR quitado'], 'datos_completados' => ['equipo', 'Datos del equipo completados']];
+    public function maquinaHistorial(Request $q, int $id)
+    {
+        $m = $this->equipo($q, $id); $C = \App\Services\ChecklistMantenimiento::class;
+        $f = $q->validate(['desde' => 'nullable|date_format:Y-m-d', 'hasta' => 'nullable|date_format:Y-m-d|after_or_equal:desde', 'tipo' => ['nullable', Rule::in(array_keys(self::HISTORIAL_TIPOS))]]);
+        $ev = collect();
+        $add = function (string $tipo, $cuando, string $titulo, ?string $detalle = null, ?string $quien = null, ?string $link = null, bool $anulado = false, bool $automatico = false) use ($ev) {
+            if (!$cuando) return;
+            $c = (string) $cuando; $hora = strlen($c) > 10 ? substr($c, 11, 5) : null;
+            $ev->push((object) ['tipo' => $tipo, 'fecha' => substr($c, 0, 10), 'hora' => $hora, 'titulo' => $titulo, 'detalle' => $detalle, 'quien' => $automatico ? null : ($quien ?? ''), 'link' => $link, 'anulado' => $anulado, 'orden' => $ev->count()]);
+        };
+        $tareas = DB::table('mantenimiento_tareas')->where('maquina_id', $id)->pluck('nombre', 'id');
+        foreach (DB::table('mantenimiento_registros')->whereIn('tarea_id', $tareas->keys())->orderBy('id')->get() as $r) {
+            $det = trim($r->intervencion.($r->repuestos ? "\nRepuestos: ".$r->repuestos : '').($r->horas !== null ? "\nHoras: ".rtrim(rtrim(number_format((float) $r->horas, 2, ',', '.'), '0'), ',') : ''));
+            $add('preventivo', $r->fecha, 'Preventivo: '.($tareas[$r->tarea_id] ?? 'tarea #'.$r->tarea_id), $det.($r->anulado_en ? "\nAnulado: ".$r->motivo_anulacion : ''), $r->autor_nombre, null, (bool) $r->anulado_en);
+        }
+        foreach (DB::table('mantenimiento_historial')->where('entidad', 'tarea')->whereIn('entidad_id', $tareas->keys())->where('accion', 'reprogramada')->orderBy('id')->get() as $h)
+            $add('preventivo', $h->created_at, 'Preventivo reprogramado: '.($tareas[$h->entidad_id] ?? ''), $h->detalle, $h->user_nombre);
+        $ordenes = DB::table('mantenimiento_ordenes')->where('maquina_id', $id)->orderBy('id')->get();
+        foreach ($ordenes as $o) {
+            // Orden cargada después del hecho (ej. historial importado del Excel): manda la fecha de inicio real, sin hora; la fecha de carga se aclara.
+            $cargaTarde = $o->fecha_inicio && $o->fecha_inicio < substr((string) $o->created_at, 0, 10);
+            $det = ($o->tipo ? ucfirst(str_replace('_', ' ', $o->tipo)).' · ' : '').'Prioridad '.$o->prioridad.($o->equipo_parado ? ' · equipo parado' : '').($cargaTarde ? ' · cargada el '.\Carbon\Carbon::parse($o->created_at)->format('d/m/Y') : '')
+                ."\n".Str::limit(preg_replace('/\s+/', ' ', (string) $o->descripcion), 160);
+            $add('orden', $cargaTarde ? $o->fecha_inicio : $o->created_at, 'OT-'.$o->id.' abierta: '.$o->titulo, $det, $o->autor_nombre, route('mantenimiento.ordenes.ver', $o->id));
+        }
+        $titulos = $ordenes->pluck('titulo', 'id');
+        foreach (DB::table('mantenimiento_movimientos')->whereIn('orden_id', $titulos->keys())->where('accion', '!=', 'creada')->orderBy('id')->get() as $v) {
+            $det = trim($v->detalle.($v->repuestos ? "\nRepuestos: ".$v->repuestos : '').($v->horas !== null ? "\nHoras: ".rtrim(rtrim(number_format((float) $v->horas, 2, ',', '.'), '0'), ',') : ''));
+            $add('orden', $v->fecha, 'OT-'.$v->orden_id.' · '.(self::HISTORIAL_ORDEN[$v->accion] ?? ucfirst(str_replace('_', ' ', $v->accion))), $det, $v->autor_nombre, route('mantenimiento.ordenes.ver', $v->orden_id), $v->accion === 'anular');
+        }
+        $ejec = DB::table('mantenimiento_ejecuciones as x')->join('mantenimiento_checklists as c', 'c.id', '=', 'x.checklist_id')->where('x.maquina_id', $id)->where('x.estado', '!=', 'borrador')->orderBy('x.id')->get(['x.*', 'c.nombre as checklist_nombre']);
+        foreach ($ejec as $x) {
+            $res = $x->estado === 'anulada' ? 'Anulado: '.$x->motivo_anulacion : ($x->resultado === 'no_ok' ? 'Con fallas'.($x->equipo_frenado ? ' · equipo frenado' : '') : 'Todo OK');
+            $add('control', $x->fecha.($x->hora ? ' '.$x->hora : ''), 'Control: '.$x->checklist_nombre, $res.($x->observaciones ? "\n".$x->observaciones : ''), $x->user_nombre, route('mantenimiento.controles.ver', $x->id), $x->estado === 'anulada');
+        }
+        foreach (DB::table('mantenimiento_decisiones')->where('maquina_id', $id)->orderBy('id')->get() as $d)
+            $add('habilitacion', $d->decidido_en, 'Decisión: '.($C::DECISIONES[$d->decision] ?? $d->decision), $d->motivo, $d->user_nombre);
+        foreach (DB::table('mantenimiento_historial')->where('entidad', 'maquina')->where('entidad_id', $id)->whereIn('accion', array_keys(self::HISTORIAL_EQUIPO))->orderBy('id')->get() as $h)
+            $add(self::HISTORIAL_EQUIPO[$h->accion][0], $h->created_at, self::HISTORIAL_EQUIPO[$h->accion][1], $h->detalle, $h->user_nombre);
+        $docs = DB::table('mantenimiento_maquina_documentos')->where('maquina_id', $id)->orderBy('id')->get(); $hoy = today()->toDateString();
+        foreach ($docs as $d) {
+            $previo = $docs->firstWhere('reemplazado_por_id', $d->id);
+            $det = trim(($C::DOCUMENTOS[$d->tipo] ?? $d->tipo).($d->emisor ? ' · '.$d->emisor : '').($d->vencimiento ? ' · vence el '.\Carbon\Carbon::parse($d->vencimiento)->format('d/m/Y') : ''));
+            $link = $d->url ?: ($d->archivo_ruta ? route('mantenimiento.documentos.ver', [$id, $d->id]) : null);
+            $add('documento', $d->created_at, ($previo ? 'Documento renovado: ' : 'Documento cargado: ').$d->titulo, $det.($previo ? "\nReemplaza a: ".$previo->titulo : ''), $d->autor_nombre, $link);
+            if ($d->anulado_en) $add('documento', $d->anulado_en, 'Documento anulado: '.$d->titulo, $d->motivo_anulacion, $d->anulado_nombre, null, true);
+            // Vencimiento cumplido sin renovar a tiempo: queda como hecho del historial.
+            if ($d->vencimiento && $d->vencimiento < $hoy && (!$d->anulado_en || substr((string) $d->anulado_en, 0, 10) > $d->vencimiento) && (!$d->reemplazado_en || substr((string) $d->reemplazado_en, 0, 10) > $d->vencimiento))
+                $add('documento', $d->vencimiento, 'Documento vencido: '.$d->titulo, 'No estaba renovado al vencer.', null, null, false, true);
+        }
+        $conteo = $ev->countBy('tipo');
+        $eventos = $ev->when($f['tipo'] ?? null, fn ($c, $t) => $c->where('tipo', $t))->when($f['desde'] ?? null, fn ($c, $d) => $c->where('fecha', '>=', $d))->when($f['hasta'] ?? null, fn ($c, $h) => $c->where('fecha', '<=', $h))
+            ->sort(fn ($a, $b) => [$b->fecha, $b->hora ?? '', $b->orden] <=> [$a->fecha, $a->hora ?? '', $a->orden])->values();
+        $tipoMaquina = $m->tipo_maquina_id ? DB::table('mantenimiento_tipos_maquina')->where('id', $m->tipo_maquina_id)->value('nombre') : null;
+        return view('mantenimiento.historial', compact('m', 'eventos', 'conteo', 'f', 'tipoMaquina') + ['tipos' => self::HISTORIAL_TIPOS, 'editarMant' => $this->puedeEditar($q)]);
     }
     public function tareaGuardar(Request $q, int $id, ?int $tarea = null)
     {
