@@ -1,6 +1,6 @@
 # Módulo de Mantenimiento de App Producción (Comofra): contexto para el asistente
 
-Actualizado: 27/12/2026.
+Actualizado: 29/12/2026.
 
 ## Cómo tenés que responder
 
@@ -26,6 +26,14 @@ Por qué se pide así:
 - **Supervisor**: quien tiene en su usuario de Club Comofra el sector **Mantenimiento** o **Administrador**; también los administradores del sistema. Configura checklists y puntos de control, genera los QR, decide sobre equipos con falla, rehabilita, corrige y anula controles con motivo, y carga los operadores habilitados.
 - Los supervisores siguen usando las pantallas de PC. El operador tiene en el celular una pantalla simplificada.
 
+**Quién ve qué (acceso por sector).** Cada usuario ve en el menú, y puede abrir, solo lo de los sectores que tiene asignados en Club Comofra:
+- **Todos**, con o sin sector: el grupo **Operación** (Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza y Mis hallazgos de calidad).
+- **Mantenimiento**: además, Mis tareas y el Panel de mantenimiento completo.
+- **Administrador**: todo, incluido el ABM.
+- Producción, Calidad y Ventas ven lo suyo.
+
+Si alguien abre una dirección que no le corresponde, ve "Sin acceso" con sus sectores. La solución es pedirle al administrador que le asigne el sector en Club Comofra; el cambio se aplica en el próximo clic. Quien no es de Mantenimiento igual puede avisar una falla, completar controles y trabajar una orden que tenga asignada.
+
 ## Direcciones principales
 
 | Qué | Dónde |
@@ -39,8 +47,12 @@ Por qué se pide así:
 | Informe de una orden | /mantenimiento/ordenes/{número}/informe (por ejemplo, /mantenimiento/ordenes/453/informe) |
 | Mis tareas | https://produccion.comofrasrl.com.ar/mantenimiento/mis-tareas |
 | Datos faltantes (solo supervisor) | https://produccion.comofrasrl.com.ar/mantenimiento/datos-faltantes |
+| Cronograma mensual | https://produccion.comofrasrl.com.ar/mantenimiento/cronograma |
+| Indicadores | https://produccion.comofrasrl.com.ar/mantenimiento/indicadores |
 
-En el menú lateral, **Control de equipos** está en el grupo Operación, para todos. En el grupo Mantenimiento están **Mis tareas** y **Panel de mantenimiento**, que es el módulo completo. Dentro del Panel están: Mis tareas, Preventivo y máquinas, Controles, Calendario, Hallazgos y órdenes, Registrar hallazgo, Operadores, Datos faltantes y Configuración. Las tres últimas son solo para el supervisor.
+En el menú lateral, **Control de equipos** y **Hallazgo de mantenimiento** están en el grupo Operación, para todos. El grupo Mantenimiento, que ven solo los sectores Mantenimiento y Administrador, tiene **Mis tareas** y **Panel de mantenimiento**, que es el módulo completo. Cada grupo del menú se abre y se cierra tocando su título, y el navegador recuerda cómo se dejó.
+
+Dentro del Panel están: Mis tareas, Preventivo y máquinas, Controles, Cronograma, Calendario, Hallazgos y órdenes, Indicadores, Registrar hallazgo, Operadores, Datos faltantes y Configuración. Las tres últimas son solo para el supervisor.
 
 ## ¿Dónde se carga un control?
 
@@ -204,7 +216,7 @@ Responde "¿qué me toca hacer hoy?". Arriba tiene tres botones con contadores p
 - Si se tilda **"Encontré una falla"**, al guardar se abre "Registrar hallazgo" con el equipo y el título ya cargados, para crear la orden.
 - Al guardar, la próxima fecha se calcula sola con la frecuencia de la tarea.
 
-Quien no es de Mantenimiento solo ve sus órdenes asignadas. El operador sigue usando **Control de equipos** ("Mis controles de hoy"), que es su lista de tareas.
+Mis tareas es para los sectores Mantenimiento y Administrador. El operador sigue usando **Control de equipos** ("Mis controles de hoy"), que es su lista de tareas.
 
 Los preventivos que no tienen ninguna fecha no aparecen como vencidos, para no inventar. El supervisor ve un aviso gris con cuántos son y un enlace a **Datos faltantes**.
 
@@ -225,6 +237,39 @@ Consejo: repartir las fechas "por primera vez" en varias semanas. Si todas queda
 **Pestaña "Datos de máquinas":** tipo, número de serie, modelo, año y horómetro, en una sola fila. Lo que se deja vacío queda "sin dato". El año no puede ser futuro. El horómetro es la lectura de hoy.
 
 Si dos personas cambian lo mismo a la vez, la segunda recibe un aviso y tiene que recargar, en vez de pisar el dato.
+
+## Cronograma mensual
+
+**Dónde:** Panel de mantenimiento › botón **Cronograma** (https://produccion.comofrasrl.com.ar/mantenimiento/cronograma). Sector Mantenimiento o Administrador.
+
+Es una grilla del mes: una fila por equipo y una columna por día, para ver de un vistazo qué toca y repartir la carga. Se cambia de mes con las flechas y "Ir a hoy"; se puede filtrar por tipo de máquina o buscar un equipo. En el celular la grilla arranca en el día de hoy y se desplaza de costado.
+
+Qué muestra cada casilla:
+- **✓ Hecho**: preventivo registrado ese día.
+- **P Pendiente**: preventivo que vence ese día.
+- **! Vencido**: preventivo que ya venció.
+- **· Previsto** (con borde punteado): las próximas veces, calculadas con la frecuencia. Es una previsión, no una fecha cargada.
+- **OT**: fecha de compromiso de una orden de trabajo. Las órdenes sin equipo van en la fila "General de planta".
+- Sombreado: días en que el equipo estuvo parado, y los días no laborables.
+- La columna **Atras.** cuenta los preventivos vencidos de meses anteriores, y la última fila, **Pendientes por día**, ayuda a ver qué días están cargados.
+
+**Mover un preventivo de fecha:** se toca un preventivo pendiente o vencido (en la PC también se puede arrastrar a otro día del mismo equipo). Se elige la nueva fecha (de hoy en adelante) y se escribe el **motivo**, obligatorio. Queda en el historial "De dd/mm/aaaa a dd/mm/aaaa. Motivo: …" y el preventivo aparece con borde violeta como reprogramado. **Cambia solo la próxima vez**: cuando se registra hecho, la siguiente fecha vuelve a calcularse con la frecuencia.
+
+## Indicadores
+
+**Dónde:** Panel de mantenimiento › botón **Indicadores** (https://produccion.comofrasrl.com.ar/mantenimiento/indicadores). Sector Mantenimiento o Administrador. Tiene botón **Imprimir** para llevarlo a una reunión o a la revisión por la dirección (ISO 9001, punto 9.1).
+
+Se elige el período: últimos 30 días, 90 días (el que viene por defecto), 12 meses o todo. Muestra:
+- **Preventivos al día**: al día más los que vencen en los próximos 7 días, sobre los que tienen fecha, con una barra por estado (al día, próximos 7 días, vencidos, sin fecha). Los "sin fecha" no se cuentan como al día ni como vencidos: se completan en Datos faltantes.
+- **Órdenes abiertas**, **órdenes del período** (registradas y cerradas) y **tiempo medio de cierre** en días. El tiempo medio no incluye las órdenes importadas del sistema anterior, porque no tienen ese dato.
+- **Horas de parada** por fallas, y por equipo.
+- **Horas-hombre** de las órdenes y los preventivos.
+- **Controles firmados**, y cuántos tuvieron algún punto en Mal.
+- **Equipos frenados hoy**.
+- **Causas de las fallas**, de las órdenes cerradas. Las que se cerraron antes de que la app pidiera la causa figuran como "Sin dato".
+- **Equipos con más órdenes**, que muestra las fallas que se repiten, y **repuestos más usados**.
+
+Abajo, "Cómo se calcula" explica cada número. Nada se estima: lo que no se cargó figura como sin dato. Las órdenes anuladas no se cuentan.
 
 ## Operadores habilitados (autoelevador)
 
@@ -308,7 +353,7 @@ Un documento que ya no sirve no se borra: se anula con un motivo.
 
 Cada alerta lleva a la pantalla donde se resuelve.
 
-## Estado actual (27/12/2026)
+## Estado actual (29/12/2026)
 
 - El módulo está instalado en Producción.
 - Hay cargados 10 tipos de máquina con 124 máquinas asignadas, 9 tipos de registro y 9 checklists.
@@ -316,6 +361,8 @@ Cada alerta lleva a la pantalla donde se resuelve.
 - El autoelevador 1300 ya tiene su QR generado.
 - La **orden de trabajo completa** está en Producción desde el 27/12/2026. Incluye tipo, parada, repuestos, horas-hombre, causa obligatoria al cerrar e informe para imprimir.
 - **Mis tareas** y **Datos faltantes** están en Producción desde el 27/12/2026.
+- **Cronograma mensual** e **Indicadores** quedaron terminados el 29/12/2026.
+- **Acceso por sector** (29/12/2026): cada usuario ve solo lo de su sector de Club Comofra y el menú se contrae por grupo. Antes de usarlo hay que revisar los sectores asignados a cada persona.
 - De unos 465 preventivos, la mayoría (alrededor de 406) todavía no tiene fecha: se completan en Datos faltantes. Las máquinas todavía no tienen cargados serie, modelo, año ni horómetro.
 
 Próximos pasos:
@@ -329,10 +376,10 @@ Próximos pasos:
 
 **Próximas fases:**
 - Fase 2: ya están hechos la orden de trabajo completa, "Mis tareas" y "Datos faltantes". Falta la habilitación de operadores por tipo de máquina, que se hará cuando se publique algún checklist de otro tipo (por ejemplo, puente grúa o izaje).
-- Fase 3: repuestos y stock, y cronograma mensual tipo calendario.
-- Fase 4: indicadores, ayuda y manual.
+- Fase 3: el cronograma mensual ya está hecho. Falta repuestos y stock.
+- Fase 4: los indicadores ya están hechos. Falta la ayuda dentro de la app.
 
-El QR y el tablero de alertas se adelantaron y ya están hechos.
+El QR, el tablero de alertas y el acceso por sector se adelantaron y ya están hechos.
 
 ## Preguntas frecuentes
 
@@ -358,4 +405,12 @@ El QR y el tablero de alertas se adelantaron y ya están hechos.
 - **Un preventivo no aparece en Mis tareas.** Puede que no tenga fecha (cargala en Datos faltantes), que esté al día (vence en más de 7 días) o que la máquina esté inactiva.
 - **No sé cuándo se hizo un preventivo por última vez.** En Datos faltantes elegí "No se sabe: hacerla por primera vez el…" y poné una fecha de hoy en adelante. No inventes una fecha pasada.
 - **Me equivoqué al registrar un preventivo.** Alguien del sector Mantenimiento o Administrador lo anula: en la ficha de la máquina, en el historial de intervenciones, se usa "Anular registro por error" con el motivo. Queda guardado y se recalcula la próxima fecha.
+- **Necesito pasar un preventivo para otro día.** En Mantenimiento › Cronograma, tocá el preventivo (o arrastralo en la PC), elegí la nueva fecha y escribí el motivo. Cambia solo esa vez.
+- **En el Cronograma hay casillas con borde punteado.** Son previsiones según la frecuencia, no fechas cargadas. Las que cuentan son las pendientes (P) y vencidas (!).
+- **No puedo mover un preventivo a otro equipo.** Es así: cada preventivo es de su equipo. Solo se mueve de día.
+- **¿Cuántos preventivos tenemos al día?** Mirá Mantenimiento › Indicadores › "Preventivos al día". Si aparecen muchos "sin fecha", hay que completarlos en Datos faltantes.
+- **En Causas de las fallas dice "Sin dato".** Son órdenes cerradas antes de que la app pidiera la causa. No se completan a ojo.
+- **Me aparece "Sin acceso".** Esa pantalla es de otro sector. Pedile al administrador que te asigne el sector en Club Comofra.
+- **No veo el grupo Mantenimiento en el menú.** No tenés el sector Mantenimiento. Igual podés avisar una falla (Operación › Hallazgo de mantenimiento) y completar controles (Operación › Control de equipos).
+- **El menú tiene grupos cerrados.** Tocá el título del grupo para abrirlo o cerrarlo.
 - **¿Puedo usar el usuario de un compañero?** No. La firma es personal, y un usuario compartido invalida el registro.
