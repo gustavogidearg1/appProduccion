@@ -11,6 +11,7 @@
             ['mantenimiento.controles', 'Control de equipos', 'bi-clipboard-check', ['mantenimiento.controles*']],
             ['piezas.identificar', 'Identificar pieza', 'bi-camera', ['piezas.*']],
             // Fuera de Calidad: el listado muestra solo los hallazgos propios o asignados.
+            ...($usuarioMenu?->puedeVerArea('mantenimiento') ? [] : [['mantenimiento.mis-ordenes', 'Mis órdenes de mantenimiento', 'bi-wrench-adjustable', ['mantenimiento.mis-ordenes']]]),
             ...($calidad ? [] : [['hallazgos.index', 'Mis hallazgos de calidad', 'bi-exclamation-triangle', fn () => request()->routeIs('hallazgos.*') && !request()->routeIs('hallazgos.create')]]),
         ]],
         'produccion' => ['Producción', [
@@ -27,7 +28,7 @@
         ]],
         'mantenimiento' => ['Mantenimiento', [
             ['mantenimiento.mis-tareas', 'Mis tareas', 'bi-list-check', ['mantenimiento.mis-tareas']],
-            ['mantenimiento.index', 'Panel de mantenimiento', 'bi-tools', fn () => request()->routeIs('mantenimiento.*') && !request()->routeIs('mantenimiento.ordenes.nueva', 'mantenimiento.controles*', 'mantenimiento.mis-tareas')],
+            ['mantenimiento.index', 'Panel de mantenimiento', 'bi-tools', fn () => request()->routeIs('mantenimiento.*') && !request()->routeIs('mantenimiento.ordenes.nueva', 'mantenimiento.controles*', 'mantenimiento.mis-tareas', 'mantenimiento.mis-ordenes')],
         ]],
         'ventas' => ['Ventas', [
             ['ventas.index', 'Ventas', 'bi-cart', ['ventas.*']],

@@ -14,7 +14,10 @@
         $navMant[] = ['Datos faltantes', 'mantenimiento.datos', ['mantenimiento.datos*'], 'btn-outline-secondary'];
         $navMant[] = ['Configuración', 'mantenimiento.config', ['mantenimiento.config*'], 'btn-outline-secondary'];
     }
-    // Fuera de Mantenimiento solo quedan Controles y Registrar hallazgo.
+    // Fuera de Mantenimiento: Mis órdenes (primero), Controles y Registrar hallazgo.
+    if (auth()->user() && !auth()->user()->puedeVerArea('mantenimiento')) {
+        array_unshift($navMant, ['Mis órdenes', 'mantenimiento.mis-ordenes', ['mantenimiento.mis-ordenes'], 'btn-outline-success']);
+    }
     $navMant = array_values(array_filter($navMant, fn ($n) => auth()->user()?->puedeVerRuta($n[1])));
     $navActual = collect($navMant)->first(fn ($n) => request()->routeIs(...$n[2]));
 @endphp

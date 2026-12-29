@@ -228,6 +228,26 @@ class MantenimientoController extends Controller
         }
         return view('mantenimiento.mis-tareas', compact('misOrdenes','preventivos','sinFecha','porLiberar','sinResponsable','sinDecision','frenados','editar','hoy')+['editarMant'=>$editar]);
     }
+    // Mis órdenes de mantenimiento: para cualquier usuario (grupo Operación). Las asignadas a mí para trabajar
+    // y las fallas que avisé, para saber qué pasó con ellas. Solo lectura de la lista; cada orden limita adentro.
+    public function misOrdenes(Request $q)
+    {
+        $e = $this->empresa($q); $yo = (int) $q->user()->id; $hoy = today()->toDateString();
+        $peso = ['alta'=>0, 'media'=>1, 'baja'=>2];
+        $base = fn () => DB::table('mantenimiento_ordenes as o')->leftJoin('mantenimiento_maquinas as m','m.id','=','o.maquina_id')->where('o.company_id', $e);
+        $asignadas = $base()->where('o.responsable_id', $yo)->whereIn('o.estado', ['pendiente','en_proceso'])
+            ->get(['o.*','m.numero','m.nombre as maquina_nombre'])
+            ->sortBy(fn ($o) => [($o->fecha_compromiso && $o->fecha_compromiso < $hoy) ? 0 : 1, $peso[$o->prioridad] ?? 3, $o->fecha_compromiso ?: '9999-12-31', $o->id])->values();
+        // Avisadas por mí: las abiertas y las cerradas de los últimos 60 días (las más nuevas primero).
+        $desde = today()->subDays(60)->toDateString();
+        $avisadas = $base()->where('o.autor_id', $yo)
+            ->where(fn ($c) => $c->whereIn('o.estado', ['pendiente','en_proceso'])->orWhere('o.estado_liberacion', 'pendiente')
+                ->orWhereDate('o.updated_at', '>=', $desde))
+            ->orderByDesc('o.created_at')->orderByDesc('o.id')->limit(50)->get(['o.*','m.numero','m.nombre as maquina_nombre']);
+        $editarMant = $this->puedeEditar($q);
+        return view('mantenimiento.mis-ordenes', compact('asignadas','avisadas','hoy','editarMant'));
+    }
+
     // Indicadores (ISO 9001, 9.1): todo sale de datos cargados; lo que no está, se cuenta como "sin dato".
     public const PERIODOS_INDICADORES = ['30' => 'Últimos 30 días', '90' => 'Últimos 90 días', '365' => 'Último año', 'todo' => 'Todo el historial'];
     public function indicadores(Request $q)

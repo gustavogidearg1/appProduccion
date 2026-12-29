@@ -12,6 +12,7 @@ Route::middleware('auth')->prefix('mantenimiento')->name('mantenimiento.')->grou
     Route::get('/cronograma', [M::class,'cronograma'])->name('cronograma');
     Route::post('/cronograma/tareas/{tarea}/mover', [M::class,'tareaMover'])->whereNumber('tarea')->name('cronograma.mover');
     Route::get('/mis-tareas', [M::class,'misTareas'])->name('mis-tareas');
+    Route::get('/mis-ordenes', [M::class,'misOrdenes'])->name('mis-ordenes'); // para todos (Operación)
     Route::get('/indicadores', [M::class,'indicadores'])->name('indicadores');
     Route::get('/exportar', [M::class,'exportar'])->name('exportar');
     Route::get('/maquinas/nueva', [M::class,'maquinaForm'])->name('maquinas.nueva');

@@ -112,6 +112,34 @@ class MantenimientoTest extends TestCase {
   DB::table('mantenimiento_ordenes')->where('id',$id)->update(['company_id'=>2]);
   $this->get("/mantenimiento/ordenes/$id/fotos/$foto->id")->assertNotFound();
  }
+ public function test_mis_ordenes_para_quien_no_es_de_mantenimiento(): void {
+  $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-29 10:00'));
+  $m1=DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>'1301','nombre'=>'Autoelevador 1','grado'=>1,'estado'=>'activa','created_at'=>now(),'updated_at'=>now()]);
+  $o=['company_id'=>1,'autor_id'=>5,'autor_nombre'=>'Operario','descripcion'=>'Detalle','prioridad'=>'media','estado_liberacion'=>null,'responsable_id'=>null,'responsable_nombre'=>null,'liberado_en'=>null,'maquina_id'=>$m1,'created_at'=>now(),'updated_at'=>now()];
+  DB::table('mantenimiento_ordenes')->insert([
+   array_replace($o,['autor_id'=>1,'responsable_id'=>5,'responsable_nombre'=>'Operario'])+['titulo'=>'Para trabajar','estado'=>'pendiente'],
+   $o+['titulo'=>'Pierde aceite','estado'=>'pendiente'],
+   array_replace($o,['estado_liberacion'=>'liberada','liberado_en'=>'2026-12-20','responsable_id'=>1,'responsable_nombre'=>'Prueba'])+['titulo'=>'Ya resuelta','estado'=>'finalizada'],
+   array_replace($o,['estado_liberacion'=>'pendiente','responsable_id'=>1,'responsable_nombre'=>'Prueba'])+['titulo'=>'Falta probar','estado'=>'finalizada'],
+   array_replace($o,['estado_liberacion'=>'liberada','updated_at'=>'2026-09-01 10:00','created_at'=>'2026-08-01 10:00'])+['titulo'=>'Vieja cerrada','estado'=>'finalizada'],
+   array_replace($o,['autor_id'=>1])+['titulo'=>'De otro autor','estado'=>'pendiente'],
+   array_replace($o,['company_id'=>2])+['titulo'=>'Otra empresa','estado'=>'pendiente']]);
+  $u=new class extends User { public function administraAvancesGlobales(): bool { return false; } };
+  $u->forceFill(['id'=>5,'name'=>'Operario','activo'=>true,'company_id'=>1]);$u->setRelation('sectors',collect());$this->actingAs($u);
+  $r=$this->get(route('mantenimiento.mis-ordenes'))->assertOk()
+   ->assertViewHas('asignadas',fn($c)=>$c->pluck('titulo')->all()===['Para trabajar'])
+   ->assertViewHas('avisadas',fn($c)=>$c->pluck('titulo')->sort()->values()->all()===['Falta probar','Pierde aceite','Ya resuelta']);
+  $r->assertSee('Recibida, todavía sin responsable')->assertSee('Resuelta el 20/12/2026')->assertSee('Trabajo terminado, falta la prueba')
+   ->assertSee('bi-wrench-adjustable',false)->assertDontSee('Panel de mantenimiento')->assertDontSee('Vieja cerrada');
+  // Puede abrir su orden, pero el listado completo sigue siendo del sector.
+  $id=DB::table('mantenimiento_ordenes')->where('titulo','Pierde aceite')->value('id');
+  $this->get(route('mantenimiento.ordenes.ver',$id))->assertOk();
+  $this->get(route('mantenimiento.ordenes'))->assertForbidden();
+  // Mantenimiento ya tiene Mis tareas: no ve el ítem en el menú.
+  $this->actingAs((new MantenimientoAdminPrueba)->forceFill(['id'=>1,'name'=>'Prueba','activo'=>true,'company_id'=>1]));
+  $this->get(route('mantenimiento.mis-ordenes'))->assertOk()->assertDontSee('bi-wrench-adjustable');
+ }
+
  public function test_mis_tareas_ordenes_preventivos_y_decisiones(): void {
   $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-27 10:00'));
   $m1=DB::table('mantenimiento_maquinas')->insertGetId(['company_id'=>1,'numero'=>'1301','nombre'=>'Autoelevador 1','grado'=>1,'estado'=>'activa','created_at'=>now(),'updated_at'=>now()]);

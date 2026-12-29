@@ -1,0 +1,36 @@
+﻿MIS ÓRDENES DE MANTENIMIENTO
+============================
+
+Qué cambia
+- Nueva pantalla "Mis órdenes de mantenimiento" (/mantenimiento/mis-ordenes), para quien
+  NO es del sector Mantenimiento (Mantenimiento ya tiene "Mis tareas"):
+    * Asignadas a mí: las órdenes abiertas que tiene que trabajar.
+    * Las que avisé: las fallas que cargó, con su estado en palabras simples
+      (Recibida sin responsable / Asignada / En reparación / Trabajo terminado,
+      falta la prueba / Resuelta / Anulada). Abiertas y cerradas en los últimos 60 días.
+    * Botón "Avisar una falla".
+- En el menú, grupo Operación: "Mis órdenes de mantenimiento".
+- No hay cambios en la base de datos (no hay SQL).
+
+REQUISITO
+- Tiene que estar subido antes el paquete "acceso-por-sector". Si no está subido,
+  primero subir ese (ver su LEEME) y después este.
+
+Pasos en el hosting (cPanel, Administrador de archivos)
+1. Subir archivos-codigo.zip a la carpeta raíz de la app (donde están app/, routes/,
+   resources/) y extraer, reemplazando. Son 5 archivos:
+     app/Http/Controllers/MantenimientoController.php
+     routes/mantenimiento.php
+     resources/views/layouts/menu.blade.php
+     resources/views/mantenimiento/nav.blade.php
+     resources/views/mantenimiento/mis-ordenes.blade.php   (nuevo)
+2. Borrar el zip del servidor.
+
+Control
+- Entrar con un usuario sin sector Mantenimiento: en Operación aparece
+  "Mis órdenes de mantenimiento"; muestra las fallas que avisó y su estado.
+- Tocar una orden: se abre el detalle (solo lectura si no es el responsable).
+- Con un usuario de Mantenimiento el ítem no aparece (usa Mis tareas).
+
+Si algo sale mal
+- Volver a subir los 4 archivos anteriores; el archivo nuevo se puede dejar.
