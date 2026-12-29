@@ -14,7 +14,13 @@ class HallazgoCalidadController extends Controller
     private function consulta(Request $q)
     {
         abort_unless($q->user()->activo, 403);
-        return H::query()->where('company_id', $q->user()->company_id);
+        $consulta = H::query()->where('company_id', $q->user()->company_id);
+        // Fuera de Calidad cada uno ve solo los hallazgos que cargó o que tiene asignados.
+        if (!$q->user()->puedeVerArea('calidad')) {
+            $yo = $q->user()->id;
+            $consulta->where(fn ($c) => $c->where('autor_id', $yo)->orWhere('responsable_id', $yo));
+        }
+        return $consulta;
     }
 
     public function index(Request $q)

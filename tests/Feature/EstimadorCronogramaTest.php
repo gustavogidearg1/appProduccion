@@ -92,7 +92,7 @@ class EstimadorCronogramaTest extends TestCase
     public function test_informe_del_plan_muestra_cronograma_unidades_entrega_y_calidad(): void
     {
         $this->travelTo('2027-03-04 10:00:00');
-        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Planificacion','activo'=>true]);$this->actingAs($user);
+        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Planificacion','activo'=>true]);$this->actingAs($this->conSectores($user));
         Schema::table('unidades_produccion',function($t){$t->integer('numero_unidad')->nullable();$t->integer('cliente_id')->nullable();$t->string('serie')->nullable();$t->string('color')->nullable();$t->integer('calidad_revision_id')->nullable();});
         Schema::table('avances_produccion',function($t){$t->string('modalidad_ejecucion')->nullable();});
         Schema::create('clientes',function($t){$t->id();$t->string('nombre');});
@@ -124,7 +124,7 @@ class EstimadorCronogramaTest extends TestCase
 
     public function test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron(): void
     {
-        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Planificacion','activo'=>true]);$this->actingAs($user);
+        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Planificacion','activo'=>true]);$this->actingAs($this->conSectores($user));
         DB::table('avances_produccion')->where('etapa_id',3)->update(['estado'=>'en_proceso','fecha_inicio'=>'2027-02-15']);
         $this->from('/planes/471/productos/511/unidades')->put(route('planes.fechas',471),['fecha_planificada'=>'2027-02-17','fecha_fin_planificada'=>'2027-03-24','correr_etapas'=>1])
             ->assertRedirect('/planes/471/productos/511/unidades')->assertSessionHas('success',fn($m)=>str_contains($m,'Se corrieron 2 etapas'));

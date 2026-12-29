@@ -51,6 +51,78 @@ class User extends Authenticatable
         return $this->activo && $this->hasAnyRole(['admin_sitio', 'admin_empresa']);
     }
 
+    /**
+     * Áreas de la app según los sectores activos del usuario en Club Comofra.
+     * El sector Administrador ve todo (incluido ABM). Sin sector: solo "operacion".
+     */
+    public const AREAS_POR_SECTOR = [
+        'administrador' => ['adm', 'administrador', 'administracion'],
+        'produccion' => ['prod', 'produccion'],
+        'calidad' => ['cal', 'calidad'],
+        'mantenimiento' => ['mant', 'mantenimiento'],
+        'ventas' => ['ven', 'vta', 'venta', 'ventas'],
+    ];
+
+    private ?array $areasCache = null;
+
+    public function areas(): array
+    {
+        if ($this->areasCache !== null) {
+            return $this->areasCache;
+        }
+        $areas = ['operacion'];
+        if ($this->activo) {
+            foreach ($this->sectors as $sector) {
+                if (!$sector->active || !$sector->pivot->active || $sector->company_id != $this->company_id) {
+                    continue;
+                }
+                $ids = [\Illuminate\Support\Str::slug((string) $sector->code, '_'), \Illuminate\Support\Str::slug((string) $sector->name, '_')];
+                foreach (self::AREAS_POR_SECTOR as $area => $alias) {
+                    if (array_intersect($ids, $alias)) {
+                        $areas[] = $area;
+                    }
+                }
+            }
+        }
+        if (in_array('administrador', $areas, true)) {
+            $areas = ['operacion', ...array_keys(self::AREAS_POR_SECTOR)];
+        }
+        return $this->areasCache = array_values(array_unique($areas));
+    }
+
+    /** $area admite varias separadas por "|": alcanza con tener una. */
+    public function puedeVerArea(string $area): bool
+    {
+        return (bool) array_intersect(explode('|', $area), $this->areas());
+    }
+
+    /** Para el menú: si puede entrar a la ruta según la tabla de acceso de routes/web.php. */
+    public function puedeVerRuta(string $nombre): bool
+    {
+        $ruta = \Illuminate\Support\Facades\Route::getRoutes()->getByName($nombre);
+        if (!$ruta) {
+            return false;
+        }
+        foreach ($ruta->middleware() as $m) {
+            if (is_string($m) && str_starts_with($m, 'area:') && !$this->puedeVerArea(substr($m, 5))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Pantalla de inicio según el sector. */
+    public function rutaInicio(): string
+    {
+        return match (true) {
+            $this->puedeVerArea('produccion') => 'dashboard',
+            $this->puedeVerArea('mantenimiento') => 'mantenimiento.mis-tareas',
+            $this->puedeVerArea('calidad') => 'calidad.index',
+            $this->puedeVerArea('ventas') => 'ventas.index',
+            default => 'hallazgos.index',
+        };
+    }
+
     public function puedeOperarEtapaGlobal(EtapaProduccion $etapa): bool
     {
         if ($this->administraAvancesGlobales()) {

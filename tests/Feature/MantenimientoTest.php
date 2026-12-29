@@ -6,6 +6,7 @@ use App\Services\EstadoMantenimiento;
 use Illuminate\Support\Facades\{DB,Schema};
 class MantenimientoAdminPrueba extends User {
  public function administraAvancesGlobales(): bool { return true; }
+ public function areas(): array { return ['operacion', ...array_keys(self::AREAS_POR_SECTOR)]; }
 }
 class MantenimientoTest extends TestCase {
  protected function setUp(): void {
@@ -137,11 +138,10 @@ class MantenimientoTest extends TestCase {
   $this->assertSame(2,DB::table('mantenimiento_registros')->where('tarea_id',$t1)->count());
   $this->get(route('mantenimiento.ordenes.nueva',['maquina_id'=>$m1,'titulo'=>'Falla en preventivo: Engrasar mástil']))->assertOk()->assertSee('value="Falla en preventivo: Engrasar mástil"',false);
   $this->get('/mantenimiento/mis-tareas')->assertViewHas('preventivos',fn($c)=>$c->pluck('nombre')->all()===['Revisar cables']);
-  // Sin sector Mantenimiento: solo sus órdenes, sin preventivos ni decisiones.
+  // Sin sector Mantenimiento: Mis tareas es del sector (acceso por área), queda sin acceso.
   $u=new class extends User { public function administraAvancesGlobales(): bool { return false; } };
   $u->forceFill(['id'=>2,'name'=>'Responsable','activo'=>true,'company_id'=>1]);$u->setRelation('sectors',collect());$this->actingAs($u);
-  $this->get('/mantenimiento/mis-tareas')->assertOk()->assertViewHas('misOrdenes',fn($c)=>$c->pluck('titulo')->all()===['De otro'])
-   ->assertDontSee('Preventivos para hacer')->assertDontSee('Para decidir');
+  $this->get('/mantenimiento/mis-tareas')->assertForbidden();
   $this->post("/mantenimiento/maquinas/$m1/tareas/$t2/registros",['version'=>1,'fecha'=>'2026-12-27','intervencion'=>'x'])->assertForbidden();
   $this->travelBack();
  }
@@ -258,10 +258,10 @@ class MantenimientoTest extends TestCase {
   $this->post("/mantenimiento/maquinas/$m1/tareas/$t1/registros",['version'=>2,'fecha'=>'2026-12-10','intervencion'=>'Engrase hecho'])->assertSessionHasNoErrors();
   $this->assertNull(DB::table('mantenimiento_tareas')->where('id',$t1)->value('fecha_programada'));
   $this->get('/mantenimiento/mis-tareas')->assertViewHas('preventivos',fn($p)=>$p->where('id',$t1)->first()->prevision['fecha']==='2026-12-17');
-  // Sin sector Mantenimiento: ve el cronograma pero no mueve.
+  // Sin sector Mantenimiento: el cronograma es del sector, no lo ve ni mueve.
   $u=new class extends User { public function administraAvancesGlobales(): bool { return false; } };
   $u->forceFill(['id'=>2,'name'=>'Operario','activo'=>true,'company_id'=>1]);$u->setRelation('sectors',collect());$this->actingAs($u);
-  $this->get('/mantenimiento/cronograma?mes=2026-12')->assertOk()->assertDontSee('Cambiar fecha del preventivo');
+  $this->get('/mantenimiento/cronograma?mes=2026-12')->assertForbidden();
   $this->post($url,['fecha'=>'2026-12-20','motivo'=>'Intento sin permiso','version'=>3])->assertForbidden();
   $this->travelBack();
  }

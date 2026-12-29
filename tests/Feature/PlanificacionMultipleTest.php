@@ -30,6 +30,7 @@ class PlanificacionMultipleTest extends TestCase
         $this->usuario->setRawAttributes(['id'=>1, 'activo'=>true, 'name'=>'Planificador']);
         $this->usuario->shouldReceive('administraAvancesGlobales')->andReturn(true)->byDefault();
         $this->usuario->shouldReceive('puedeOperarEtapaGlobal')->andReturn(true)->byDefault();
+        $this->usuario->shouldReceive('puedeVerArea')->andReturn(true)->byDefault();
         $this->actingAs($this->usuario);
         $this->plan = PlanProduccion::create(['numero'=>1005, 'estado'=>'abierto']);
         DB::table('etapas_produccion')->insert([

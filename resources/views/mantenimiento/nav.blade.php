@@ -14,6 +14,8 @@
         $navMant[] = ['Datos faltantes', 'mantenimiento.datos', ['mantenimiento.datos*'], 'btn-outline-secondary'];
         $navMant[] = ['Configuración', 'mantenimiento.config', ['mantenimiento.config*'], 'btn-outline-secondary'];
     }
+    // Fuera de Mantenimiento solo quedan Controles y Registrar hallazgo.
+    $navMant = array_values(array_filter($navMant, fn ($n) => auth()->user()?->puedeVerRuta($n[1])));
     $navActual = collect($navMant)->first(fn ($n) => request()->routeIs(...$n[2]));
 @endphp
 {{-- PC: botones como siempre --}}

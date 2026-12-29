@@ -34,7 +34,7 @@ class FechasRealesUnidadTest extends TestCase
         DB::table('unidades_produccion')->insert(['id'=>1,'plan_producto_id'=>1,'numero_unidad'=>1,'chasis'=>'20463','estado'=>'planificada','calidad_fijada_at'=>'2026-11-01 00:00:00']);
         foreach (['LINEA_MONTAJE','ARMADO','ESCORIADO','LAVADO','SELLADO','FONDO','PINTURA','MONTAJE_FINAL','TERMINADO','OK_CALIDAD','ENTREGADO'] as $n=>$codigo) DB::table('etapas_produccion')->insert(['id'=>$n+1,'codigo'=>$codigo,'nombre'=>$codigo,'alcance'=>$n===0?'plan':'unidad','orden'=>$n+1,'activo'=>true]);
         AvanceProduccion::create(['plan_produccion_id'=>1,'etapa_id'=>1,'estado'=>'completada','fecha_inicio'=>'2026-11-18','fecha_fin'=>'2026-11-19']);
-        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Operario de prueba','activo'=>true]);$this->actingAs($user);
+        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Operario de prueba','activo'=>true]);$this->actingAs($this->conSectores($user));
     }
     private function version(): string {return FechasRealesUnidad::pantalla(UnidadProduccion::find(1))['versionFechas'];}
     private function guardar(array $fechas, array $extra=[]) {

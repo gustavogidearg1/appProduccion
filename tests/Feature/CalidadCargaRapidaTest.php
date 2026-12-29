@@ -38,7 +38,7 @@ class CalidadCargaRapidaTest extends TestCase
                 'fecha_control'=>$id===6 ? '2026-11-01':null,'observaciones'=>$id===6 ? 'Revisar defecto':null,
                 'definicion'=>json_encode(['nombre'=>'Control '.$id,'tipo_respuesta'=>$tipo,'obligatorio'=>true,'seccion'=>'Chasis','min'=>$id===3 ? 1:null,'max'=>$id===3 ? 10:null,'espesor'=>$id===5])]);
         }
-        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Usuario de calidad','activo'=>true]);$this->actingAs($user);
+        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Usuario de calidad','activo'=>true]);$this->actingAs($this->conSectores($user));
     }
 
     private function otroChasis(): void

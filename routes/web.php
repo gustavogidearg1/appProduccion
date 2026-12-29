@@ -351,3 +351,33 @@ Route::middleware('auth')->group(function () {
 });
 
 require __DIR__.'/piezas.php';
+
+/*
+| Acceso por área (sector en Club Comofra). Se evalúa en orden: la primera regla que coincide gana.
+| Lo que no figura acá queda para cualquier usuario logueado (Operación: reportar hallazgos,
+| control de equipos, identificar pieza); esas pantallas ya limitan adentro quién edita.
+| El sector Administrador ve todo. Para un módulo nuevo, agregar sus rutas acá.
+*/
+$accesoPorArea = [
+    // Unidades: las usa Producción y también Calidad para controlar.
+    'produccion|calidad' => ['planes.productos.unidades.show', 'planes.productos.unidades.qr', 'planes.productos.unidades.calidad*',
+        'calidad.documentos.registro', 'calidad.documentos.adoptar', 'calidad.evidencia*'],
+    'produccion' => ['gantt.sectores', 'planes.*', 'avances.*', 'produccion.movil', 'demoras.*', 'entregas.*'],
+    'calidad' => ['calidad.*'],
+    'mantenimiento' => ['mantenimiento.index', 'mantenimiento.calendario', 'mantenimiento.cronograma*', 'mantenimiento.mis-tareas',
+        'mantenimiento.indicadores', 'mantenimiento.exportar', 'mantenimiento.maquinas.nueva', 'mantenimiento.maquinas.crear',
+        'mantenimiento.maquinas.guardar', 'mantenimiento.tareas.*', 'mantenimiento.registros.*', 'mantenimiento.ordenes',
+        'mantenimiento.config*', 'mantenimiento.datos*',
+        'mantenimiento.qr.etiquetas', 'mantenimiento.qr.generar', 'mantenimiento.qr.quitar', 'mantenimiento.operadores*',
+        'mantenimiento.documentos.crear', 'mantenimiento.documentos.anular'],
+    'ventas' => ['ventas.*'],
+    'administrador' => ['productos.*', 'clientes.*', 'plazos.*'],
+];
+foreach (Route::getRoutes() as $ruta) {
+    foreach ($accesoPorArea as $area => $nombres) {
+        if ($ruta->getName() && \Illuminate\Support\Str::is($nombres, $ruta->getName())) {
+            $ruta->middleware('area:'.$area);
+            break;
+        }
+    }
+}

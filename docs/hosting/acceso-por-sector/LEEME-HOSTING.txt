@@ -1,0 +1,62 @@
+﻿ACCESO POR SECTOR Y MENÚ COLAPSABLE
+===================================
+
+Qué cambia
+- Cada usuario ve en el menú solo lo de su sector (sector asignado en Club Comofra):
+    Administrador  -> todo, incluido ABM (Productos, Clientes, Plazos y calendario).
+    Producción     -> Tablero, Planes, Producción móvil, Avance por etapa, Gantt.
+    Calidad        -> Controles de calidad, Hallazgos de calidad, Secciones por familia.
+    Mantenimiento  -> Mis tareas y Panel de mantenimiento.
+    Ventas         -> Ventas.
+    Todos (con o sin sector) -> Operación: Hallazgo de calidad, Hallazgo de mantenimiento,
+                     Control de equipos, Identificar pieza y "Mis hallazgos de calidad".
+- Las direcciones también quedan protegidas: si alguien escribe la dirección de otro
+  sector ve la página "Sin acceso" con sus sectores y un botón "Ir a mi inicio".
+- Al ingresar, cada uno entra a la pantalla de su sector (Producción al Tablero,
+  Mantenimiento a Mis tareas, Calidad a Controles, Ventas a Ventas, sin sector a sus hallazgos).
+- Fuera de Calidad, el listado de hallazgos de calidad muestra solo los que la persona
+  cargó o tiene asignados.
+- El menú se contrae por grupo (Operación, Producción, Calidad, Mantenimiento, Ventas, ABM).
+  El grupo de la pantalla actual siempre aparece abierto.
+- No hay cambios en la base de datos (no hay SQL).
+
+ANTES DE SUBIR: revisar los sectores en Club Comofra  (IMPORTANTE)
+- Al subir esto, el acceso depende SOLO del sector. Los roles admin_empresa/admin_sitio
+  no dan acceso total por sí solos.
+- Quien deba ver todo tiene que tener el sector "Administrador" (Gustavo ya lo tiene).
+- Quitar el sector Administrador (y Calidad si no corresponde) a quienes no son
+  administradores. En la copia local lo tienen los técnicos de mantenimiento: Cristante,
+  Moyano, Teyo, Pugliese, Caballero, Luna, Strada y Clerico. Champrone también lo tiene
+  y además el rol admin_empresa: si debe ver todo, dejárselo.
+- Asignar el sector "Producción" a quienes manejan planes y avances.
+- Crear el sector "Ventas" (código Ven) y asignarlo a quien carga ventas.
+- Un usuario sin sector solo ve Operación.
+- Los cambios de sector se aplican en el próximo clic, sin volver a ingresar.
+
+Pasos en el hosting (cPanel, Administrador de archivos)
+1. Hacer los cambios de sectores de arriba en Club Comofra.
+2. Subir archivos-codigo.zip a la carpeta raíz de la app (donde están app/, routes/,
+   resources/) y extraer, reemplazando. Son 10 archivos:
+     app/Models/User.php
+     app/Providers/AppServiceProvider.php
+     app/Http/Controllers/TableroProduccionController.php
+     app/Http/Controllers/HallazgoCalidadController.php
+     bootstrap/app.php
+     routes/web.php
+     resources/views/layouts/menu.blade.php
+     resources/views/mantenimiento/nav.blade.php
+     resources/views/errors/403.blade.php   (nuevo)
+     resources/views/errors/403-app.blade.php (nuevo)
+3. Revisar en bootstrap/cache/ que NO exista un archivo routes-v7.php (ni config.php).
+   Si existe, borrarlo: si no, las direcciones nuevas no se protegen.
+4. Borrar el zip del servidor.
+
+Control
+- Ingresar con un usuario de Mantenimiento: entra a Mis tareas y el menú muestra
+  solo Operación y Mantenimiento.
+- Con ese usuario abrir /ventas: debe mostrar "Sin acceso".
+- Ingresar con Administrador: ve todos los grupos.
+- Cerrar un grupo del menú y cambiar de pantalla: queda cerrado.
+
+Si algo sale mal
+- Volver a subir los 8 archivos anteriores (los 2 de errors/ se pueden dejar o borrar).

@@ -40,7 +40,7 @@ class CalidadCompletarRevisionTest extends TestCase
         ];
         DB::table('calidad_documentos')->insert(['id'=>1,'familia_id'=>2,'codigo'=>'R.07.00.76','nombre'=>'Planilla de autocontrol Fertilizante']);
         DB::table('calidad_revisiones')->insert(['id'=>3,'documento_id'=>1,'estado'=>'vigente','revision'=>'R.07.00.76','contenido'=>json_encode(['imagenes'=>[],'items'=>$items]),'aprobado_por'=>'Calidad','vigente_desde'=>'2026-10-30']);
-        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Usuario de calidad','activo'=>true]);$this->actingAs($user);
+        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Usuario de calidad','activo'=>true]);$this->actingAs($this->conSectores($user));
     }
 
     private function pantalla(): string {return route('planes.productos.unidades.calidad',[8,9,27]);}

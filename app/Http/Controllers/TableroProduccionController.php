@@ -33,6 +33,10 @@ class TableroProduccionController extends Controller {
         return $this->barra($inicio,$fin,$desde,$hasta,$enCurso,$pxDia);
     }
     public function index(Request $r) {
+        // El tablero es de Producción; el resto entra a la pantalla de su sector.
+        if ($r->routeIs('dashboard') && !$r->user()->puedeVerArea('produccion')) {
+            return redirect()->route($r->user()->rutaInicio());
+        }
         $vistaGantt = $r->routeIs('gantt.sectores');
         $hoy=CarbonImmutable::now(EstimadorEntrega::ZONA)->startOfDay();
         $r->merge(['desde'=>$r->input('desde') ?: $hoy->startOfMonth()->toDateString(),

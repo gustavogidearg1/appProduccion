@@ -34,7 +34,7 @@ class PiezasCatalogoTest extends TestCase
     private function usuario(bool $activo = true): void
     {
         $u = new User; $u->forceFill(['id' => 1, 'name' => 'Prueba', 'activo' => $activo, 'company_id' => 1]);
-        $this->actingAs($u);
+        $this->actingAs($this->conSectores($u));
     }
 
     /** Arma un .xlsx con la hoja "Destinos" (strings compartidos + uno inline + uno numérico). */

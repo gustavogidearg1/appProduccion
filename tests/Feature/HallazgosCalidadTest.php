@@ -27,7 +27,7 @@ class HallazgosCalidadTest extends TestCase
         foreach ([1,2,3] as $id) DB::connection('club_comofra')->table('users')->insert(['id'=>$id,'name'=>'Usuario '.$id,'email'=>"u$id@example.test",'activo'=>true,'company_id'=>$id===3 ? 2 : 1]);
         Storage::fake('local');
     }
-    private function usuario(int $id): User { return User::findOrFail($id); }
+    private function usuario(int $id): User { return $this->conSectores(User::findOrFail($id), ["Calidad" => "Cal"]); }
     public function test_correo_asignado_con_copias_y_plantilla(): void
     {
         $h = $this->registrar();
@@ -108,6 +108,20 @@ class HallazgosCalidadTest extends TestCase
         $this->assertSame(1, (int) $h->fresh()->responsable_id);
         Mail::assertSent(HallazgoAsignado::class, fn ($m) => $m->hasTo('u1@example.test') && $m->hasCc('industrial@comofrasrl.com.ar'));
         Mail::assertSentCount(1);
+    }
+
+    public function test_fuera_de_calidad_solo_ve_los_propios_o_asignados(): void
+    {
+        $h = $this->registrar();
+        DB::connection('club_comofra')->table('users')->insert(['id'=>4,'name'=>'Operario','email'=>'u4@example.test','activo'=>true,'company_id'=>1]);
+        $sinSector = fn (int $id) => $this->conSectores(User::findOrFail($id), []);
+        // Autor y responsable sin sector Calidad lo siguen viendo y trabajando.
+        $this->actingAs($sinSector(1))->get(route('hallazgos.index'))->assertOk()->assertSee('Soldadura incompleta');
+        $this->actingAs($sinSector(2))->get(route('hallazgos.show', $h))->assertOk();
+        // Otro usuario sin sector Calidad no lo ve; Calidad ve todos.
+        $this->actingAs($sinSector(4))->get(route('hallazgos.index'))->assertOk()->assertDontSee('Soldadura incompleta');
+        $this->actingAs($sinSector(4))->get(route('hallazgos.show', $h))->assertNotFound();
+        $this->actingAs($this->conSectores(User::findOrFail(4), ['Calidad' => 'Cal']))->get(route('hallazgos.show', $h))->assertOk();
     }
 
     private function registrar(): HallazgoCalidad

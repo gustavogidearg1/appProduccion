@@ -11,6 +11,7 @@ use Tests\TestCase;
 class MantenimientoFase1Supervisor extends User
 {
     public function administraAvancesGlobales(): bool { return true; }
+    public function areas(): array { return ['operacion', ...array_keys(self::AREAS_POR_SECTOR)]; }
 }
 
 class MantenimientoFase1Operador extends User

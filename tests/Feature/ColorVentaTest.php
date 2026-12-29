@@ -37,7 +37,7 @@ class ColorVentaTest extends TestCase
         foreach (['PLANIFICADO','CORTE','PREPINTURA','ARMADO','ESCORIADO','FONDO','PINTURA','MONTAJE_FINAL','TERMINADO','OK_CALIDAD','ENTREGADO'] as $n=>$codigo) DB::table('etapas_produccion')->insert(['id'=>$n+1,'codigo'=>$codigo,'nombre'=>$codigo,'orden'=>$n+1,'alcance'=>$n<3 ? 'plan':'unidad','activo'=>true]);
         $usuario=new User;
         $usuario->setRawAttributes(['id'=>7,'name'=>'Vendedor de prueba','activo'=>true]);
-        $this->actingAs($usuario);
+        $this->actingAs($this->conSectores($usuario));
     }
 
     private function unidad(int $id): void

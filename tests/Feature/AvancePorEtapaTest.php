@@ -38,7 +38,7 @@ class AvancePorEtapaTest extends TestCase
         foreach ([1,3,4,5,6] as $id) $this->avance($id,1,'completada','2026-12-08','2026-12-10');
         $this->avance(3,2,'completada','2026-12-11','2026-12-11');
         $this->avance(5,2,'en_proceso','2026-12-12',null);
-        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Carga de planta','activo'=>true]);$this->actingAs($user);
+        $user=new User;$user->setRawAttributes(['id'=>7,'name'=>'Carga de planta','activo'=>true]);$this->actingAs($this->conSectores($user));
     }
 
     private function avance(int $unidad,int $etapa,string $estado,?string $inicio,?string $fin): void
