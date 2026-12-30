@@ -23,14 +23,14 @@ Por qué se pide así:
 ## Roles
 
 - **Operador**: entra siempre con su propio usuario, nunca con uno compartido, porque la firma es personal. Completa el control antes de usar el equipo y puede pedir que el equipo no se use si ve algo peligroso.
-- **Supervisor**: quien tiene en su usuario de Club Comofra el sector **Mantenimiento** o **Administrador**; también los administradores del sistema. Configura checklists y puntos de control, genera los QR, decide sobre equipos con falla, rehabilita, corrige y anula controles con motivo, y carga los operadores habilitados.
+- **Supervisor**: quien tiene en su usuario de Club Comofra el sector **Mantenimiento** o **Administrador**; también los administradores del sistema (roles admin_sitio o admin_empresa). Configura checklists y puntos de control, genera los QR, decide sobre equipos con falla, rehabilita, corrige y anula controles con motivo, y carga los operadores habilitados.
 - Los supervisores siguen usando las pantallas de PC. El operador tiene en el celular una pantalla simplificada.
 
 **Quién ve qué (acceso por sector).** Cada usuario ve en el menú, y puede abrir, solo lo de los sectores que tiene asignados en Club Comofra:
 - **Todos**, con o sin sector: el grupo **Operación** (Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza, Mis hallazgos de calidad y, para quien no es de Mantenimiento, **Mis órdenes de mantenimiento**).
 - **Mantenimiento**: además, Mis tareas, el Panel de mantenimiento completo y **ABM › Proveedores**.
-- **Administrador**: todo, incluido el ABM.
-- Producción, Calidad y Ventas ven lo suyo.
+- **Administrador**: todo, incluido el ABM. Desde el 30/12/2026 el sector Administrador alcanza para tener permisos de administrador en toda la app (por ejemplo, planificar y corregir avances del plan), aunque en Club Comofra tenga solo el rol "empleado".
+- Producción, Calidad y Ventas ven lo suyo. **Producción móvil** está en el grupo Operación, pero solo la ven los del sector Producción.
 
 Si alguien abre una dirección que no le corresponde, ve "Sin acceso" con sus sectores. La solución es pedirle al administrador que le asigne el sector en Club Comofra; el cambio se aplica en el próximo clic. Quien no es de Mantenimiento igual puede avisar una falla, completar controles y trabajar una orden que tenga asignada.
 
@@ -494,6 +494,7 @@ Cada alerta lleva a la pantalla donde se resuelve.
 - **Mis órdenes de mantenimiento**, **Historial del equipo** y **Documentos con vencimiento** quedaron terminados el 29/12/2026.
 - **Correo a quien avisó la falla** (29/12/2026): le llega al cargarla, cuando se resuelve y si se anula.
 - **Proveedores** (ABM con seguro y ART con vencimiento) y **trabajo de proveedores externos en la orden** quedaron terminados el 30/12/2026. Todavía no hay proveedores cargados: hay que cargarlos antes de usarlo.
+- Otros cambios de la app del 30/12/2026, fuera de Mantenimiento: el Gantt por sector ya no muestra el sector Mezanizado (sus avances se siguen cargando y viendo en el Tablero), y en un plan se puede **cambiar el producto** con motivo mientras ese producto no tenga unidades generadas.
 - Para más adelante, ya definido: evaluación de proveedores (con fecha de próxima evaluación) e informe del proveedor; costos con la orden de compra; catálogo de repuestos con "¿Lleva stock? Sí/No"; y un módulo de Abastecimiento (requerimiento › orden de compra › informe de recepción › stock, con el consumo descontado desde la orden de trabajo).
 - De unos 465 preventivos, la mayoría (alrededor de 406) todavía no tiene fecha: se completan en Datos faltantes. Las máquinas todavía no tienen cargados serie, modelo, año ni horómetro.
 
@@ -556,7 +557,7 @@ El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimient
 - **Renové un certificado, ¿se perdió el anterior?** No. Queda en la ficha, en "Versiones anteriores y anulados", y en el historial del equipo.
 - **Un documento viejo no muestra si vence.** Se cargó sin fecha de vencimiento. Tocá **Renovar**, volvé a subirlo y poné la fecha "Vence": desde ahí avisa.
 - **¿Cuándo avisa que vence un documento?** 30 días antes, en el tablero de alertas del Panel de mantenimiento; cuando ya venció, en rojo.
-- **¿Se pueden cargar los trabajos de un proveedor externo?** Todavía no como tal. Por ahora se anotan en la orden (en "Trabajo realizado") y el informe del proveedor se puede subir como documento del equipo.
+- **¿Se pueden cargar los trabajos de un proveedor externo?** Sí, desde el 30/12/2026: en la orden de trabajo, bloque "Trabajo de proveedores externos" (ver más abajo).
 
 - **¿Dónde cargo un proveedor?** Menú › ABM › Proveedores › Nuevo proveedor. Lo pueden hacer los sectores Mantenimiento y Administrador.
 - **El CUIT no me deja guardar.** Revisá los 11 números: la app controla el dígito verificador. Si no lo sabés, dejalo vacío y completalo después.
@@ -568,3 +569,4 @@ El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimient
 - **No me aparece el proveedor en la orden.** No está cargado o está inactivo. Cargalo o activalo en ABM › Proveedores.
 - **¿Dónde veo todo lo que hizo un proveedor?** En su ficha, en "Trabajos realizados en la planta".
 - **¿Se carga lo que cobró el proveedor?** Todavía no. El costo se va a cargar más adelante, con la orden de compra.
+- **Tengo el sector Administrador y no puedo editar.** Revisá en Club Comofra que el sector y su asignación estén activos y sean de tu misma empresa. Si es así y sigue sin dejarte, avisá al responsable de la app.

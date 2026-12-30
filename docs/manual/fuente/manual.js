@@ -117,7 +117,7 @@ c.push(
   new Paragraph({ spacing: { after: 600 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: VERDE, space: 8 } }, children: [new TextRun({ text: 'Cómo está armada la aplicación de producción de Comofra, por qué se hizo cada parte y dónde está el código importante.', size: 24, color: GRIS })] }),
   P('**Para quién es:** para Gustavo (responsable del sistema) y para cualquier desarrollador que se sume al proyecto.'),
   P('**Cómo leerlo:** cada capítulo empieza por el **para qué** (lo que ve el usuario en planta, ventas o calidad) y después muestra el **cómo** (archivos, tablas y fragmentos de código). No hace falta leerlo de corrido: los capítulos 1 a 4 dan el mapa general y el 5 se puede consultar módulo por módulo.'),
-  P('**Versión:** diciembre 2026 · último commit documentado: `40c3fcd` (proveedores y trabajo de proveedores externos en la orden; antes, correo a quien avisó la falla, historial del equipo, documentos con vencimiento, Mis órdenes de mantenimiento y acceso por sector).'),
+  P('**Versión:** diciembre 2026 · último commit documentado: `a87bbd2` (cambio de producto del plan, sector Administrador con permisos de administrador, Gantt sin Mezanizado y Producción móvil en Operación; antes, proveedores y trabajo de proveedores externos en la orden, correo a quien avisó la falla, historial del equipo, documentos con vencimiento, Mis órdenes de mantenimiento y acceso por sector).'),
   P('**Producción:** https://produccion.comofrasrl.com.ar · **Repositorio:** GitHub, rama `main`.'),
 );
 
@@ -256,6 +256,7 @@ foreach ($rel in $archivos) {                       # rutas relativas al proyect
 }
 $zip.Dispose()`, 'Armado del ZIP (PowerShell)'),
   OJO(['El motor por defecto de MySQL en el hosting es **MyISAM**: todo `CREATE TABLE` de los SQL del hosting debe terminar en `ENGINE=InnoDB`, si no se pierden transacciones y claves foráneas. Antes de entregar un SQL se prueba en una base temporal local con `default_storage_engine=MyISAM`.', 'Las migraciones que se aplican a mano también se anotan en la tabla `migrations` con un `INSERT … WHERE NOT EXISTS`, para que un `artisan migrate` futuro no intente repetirlas.']),
+  OJO(['**El ZIP se extrae tal cual, en la carpeta raíz de la aplicación, sin renombrar ni mover archivos.** El 30/12/2026, en el hosting, `AvanceProduccionController.php` quedó con el contenido de `TableroProduccionController` y toda pantalla de avances dio error 500. En `storage/logs/laravel.log` decía «Cannot declare class TableroProduccionController, because the name is already in use». Se arregló volviendo a subir los dos controladores correctos.', 'Ante un error 500 en el hosting, lo primero es leer las últimas líneas de `storage/logs/laravel.log` (cPanel › Administrador de archivos).', 'El `.env` del hosting debe tener `APP_ENV=production` y `APP_DEBUG=false`: con debug activo, un error muestra en pantalla rutas, consultas y datos internos. El 30/12/2026 el log mostraba `local.ERROR`, señal de `APP_ENV=local`.']),
   H2('3.3 Regla del autoload (clases nuevas)'),
   P('Composer guarda un mapa "nombre de clase → archivo" en `vendor/composer`. En local se regenera solo, pero en el hosting no. Si un paquete agrega una clase nueva (por ejemplo `AvancePorEtapaController`) y no se actualiza ese mapa, la página da **error 500: Class not found**.'),
   ...CODE(
@@ -457,7 +458,7 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   ...PARAQUE('Es la pantalla de inicio (`dashboard`). Muestra de un vistazo los planes por etapa, las entregas en riesgo, el Gantt por sector y, al final y plegadas, las unidades equivalentes del mes.'),
   P('**Archivos:** `TableroProduccionController`, `resources/views/dashboard.blade.php`, `resources/views/tablero/etapas.blade.php`.'),
   B('**Planes por etapa:** al filtrar por una etapa de chasis aparece el botón *Avanzar por etapa: X*, que abre Avance por etapa ya filtrado.'),
-  B('**Gantt por sector:** barras planificadas contra reales; las explicaciones se movieron debajo del gráfico.'),
+  B('**Gantt por sector:** barras planificadas contra reales; las explicaciones se movieron debajo del gráfico. Desde el 30/12/2026 **no muestra el sector Mezanizado** (pedido de Producción): `TableroProduccionController` lo saca de `$sectoresGantt` con `array_diff(SectoresProduccion::CODIGOS, [\'MEZANIZADO\'])`. Sus avances se siguen cargando y aparecen en las tarjetas del Tablero, en Avance por etapa y en cada plan.'),
   B('**UE por etapa:** un bloque `<details>` plegado. Cada barra muestra qué plan o chasis aporta UE (`sumarUe()` guarda un `detalle` con claves `plan:id` o `unidad:id`).'),
 
   H2('5.5 Ventas'),
@@ -487,6 +488,14 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
     }
     return $f->toDateString();
 }`, 'PlanProduccionController.php'),
+
+  H3('Cambiar el producto de un plan'),
+  ...PARAQUE('A veces un plan cambia de producto antes de empezar (el cliente pidió otro modelo). En lugar de anular y rehacer el plan, se corrige la línea dejando constancia de quién, cuándo y por qué, como pide la ISO 9001 para los cambios en la planificación (punto 8.5.6).'),
+  P('**Dónde:** pantalla de unidades del plan › botón *Cambiar producto* (debajo de los datos del producto). **Archivos:** `PlanProduccionController::cambiarProducto()`, ruta `planes.productos.cambiar` (PUT), vista `produccion/planes/unidades.blade.php`, tabla `plan_producto_cambios`.'),
+  B('Se elige el producto nuevo (solo activos y que no estén ya en el plan) y el **motivo**, obligatorio. Se mantienen la cantidad, las observaciones y las fechas.'),
+  B('**No se permite** si esa línea ya tiene unidades generadas (los chasis pueden tener ventas, calidad y avances), si el plan está anulado, o si el producto es el mismo, está inactivo o ya está en el plan. Todo se controla dentro de una transacción con `lockForUpdate`.'),
+  B('`plan_producto_cambios` guarda el producto anterior y el nuevo (id y «código · nombre», para que se lean aunque el producto cambie después), el motivo, el usuario y la fecha. La pantalla lista los cambios de esa línea.'),
+  OJO('Las fechas de las etapas en Avances del plan **no se recalculan** al cambiar el producto: hay que revisarlas a mano.'),
 
   H2('5.7 Identificar pieza'),
   ...PARAQUE('En planta, un operario encuentra una pieza y no sabe qué código es ni a qué producto pertenece. La idea es sacarle una foto y que la app sugiera el código.'),
@@ -707,6 +716,8 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   ...IMAGEN('acceso-sector', 1000, 560, 'Figura 17. Usuario del sector Mantenimiento: el menú muestra Operación y Mantenimiento; al abrir una dirección de otro sector ve «Sin acceso».', 520),
   P('**Cómo funciona:**'),
   B('`User::areas()` arma la lista de áreas a partir de los sectores activos del usuario (sector activo, asignación activa y misma empresa), comparando código y nombre normalizados con `User::AREAS_POR_SECTOR`. Con Administrador devuelve todas. **Solo cuenta el sector**: los roles `admin_empresa` / `admin_sitio` no dan acceso total.'),
+  B('**Permisos de administrador:** `User::administraAvancesGlobales()` es verdadero con los roles `admin_sitio` / `admin_empresa` **o** con el sector Administrador activo (desde el 30/12/2026: Damián tenía el sector pero solo el rol «empleado» y no podía planificar). Lo usan Avances del plan (planificar y corregir fechas reales) y `puedeEditar()` de Mantenimiento.'),
+  B('**Producción móvil** está en el grupo Operación del menú, a mano del operario, pero la ruta sigue siendo del área Producción: los demás no la ven.'),
   B('**Una sola tabla** al final de `routes/web.php` (`$accesoPorArea`) asigna patrones de nombres de ruta a un área; la primera regla que coincide agrega el middleware `area:<área>` (se admiten varias con «|», por ejemplo `area:produccion|calidad` para las pantallas de la unidad). Lo que no figura queda para cualquier usuario logueado.'),
   B('El middleware `area` es un alias definido en `bootstrap/app.php` hacia `acceso.area`, que `AppServiceProvider` registra como **clase anónima**: así no hay un archivo de clase nuevo y no hace falta regenerar el autoload en el hosting. No se usa `Gate`/`can:` porque el paquete Spatie intercepta esas verificaciones y consulta su tabla de permisos.'),
   B('**Menú:** `layouts/menu.blade.php` arma los grupos con `User::puedeVerRuta()`, que lee el middleware de cada ruta: el menú nunca muestra algo que la ruta rechaza. Los grupos son `<details>` que se abren y cierran; el estado se guarda en `localStorage` y el grupo de la pantalla actual siempre abre. `mantenimiento/nav.blade.php` filtra sus botones igual.'),
@@ -784,9 +795,10 @@ test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron`),
     ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector, orden de trabajo completa (parada, repuestos, causa e informe), Mis tareas, Datos faltantes, Cronograma, Indicadores, Mis órdenes, historial del equipo, documentos con vencimiento y correo a quien avisó la falla'],
     ['`ProveedoresTest`', 'Proveedores: alta, edición, CUIT, baja solo sin documentos ni trabajos, seguro y ART con vencimiento, renovación, alerta en el panel, acceso por sector y trabajo de proveedores externos en la orden (validaciones, vuelta, quitar, informe, historial y ficha del proveedor)'],
     ['`ColorVentaTest`, `PiezasCatalogoTest`', 'Ventas y catálogo de piezas'],
-    ['`AccesoPorSectorTest`', 'Áreas según el sector, rutas protegidas, menú, página Sin acceso e inicio según el sector'],
+    ['`AccesoPorSectorTest`', 'Áreas según el sector, rutas protegidas, menú, página Sin acceso, inicio según el sector y permisos de administrador por el sector Administrador'],
+    ['`CambiarProductoPlanTest`', 'Cambio de producto del plan: registro con motivo y rechazos (con unidades, plan anulado, producto repetido o inactivo, sin motivo)'],
   ], [4000, 5026]),
-  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Último resultado (29/12/2026): 139 pruebas correctas, 21 fallas conocidas.'),
+  OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Además, 2 pruebas de `PlanificacionMultipleTest` necesitan el MySQL local prendido (la página «Sin acceso» consulta los sectores en Club Comofra): con MySQL apagado dan 500. Último resultado (30/12/2026, con MySQL apagado): 146 pruebas correctas, 21 fallas conocidas y esas 2.'),
 );
 
 // ===== 7. Cómo trabajamos =====
@@ -847,6 +859,10 @@ const hist = [
   ['29/12/2026', 'Correo a quien avisó la falla: recibido, resuelto y anulado (`64ebdea`)'],
   ['30/12/2026', 'ABM de proveedores con seguro y ART con vencimiento (`ddbde24`)'],
   ['30/12/2026', 'Trabajo de proveedores externos en la orden de trabajo (`40c3fcd`)'],
+  ['30/12/2026', 'Producción móvil pasa al grupo Operación del menú (`cb02a2e`)'],
+  ['30/12/2026', 'El Gantt por sector deja de mostrar Mezanizado (`0597b4c`)'],
+  ['30/12/2026', 'El sector Administrador da permisos de administrador; en el hosting se repuso `AvanceProduccionController`, pisado por error (`02a0bea`)'],
+  ['30/12/2026', 'Cambiar el producto de un plan con motivo y registro (`a87bbd2`)'],
 ];
 c.push(
   H1('8. Historial de cambios'),
