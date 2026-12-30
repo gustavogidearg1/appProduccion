@@ -95,6 +95,39 @@
                     <div class="col-md-2"><strong>Cantidad planificada</strong><div>{{ number_format((float) $planProducto->cantidad, 2, ',', '.') }}</div></div>
                     <div class="col-12"><strong>Observaciones del producto</strong><div style="white-space: pre-line">{{ $planProducto->observaciones ?: '-' }}</div></div>
                 </div>
+                @if ($productosCambio !== null)
+                    <details class="mt-3" @if ($errors->hasAny(['producto_nuevo_id', 'motivo'])) open @endif>
+                        <summary class="btn btn-sm btn-outline-secondary">Cambiar producto</summary>
+                        <form method="POST" action="{{ route('planes.productos.cambiar', [$plan, $planProducto]) }}" class="row g-2 mt-1">
+                            @csrf @method('PUT')
+                            <div class="col-md-6"><label class="form-label" for="producto-nuevo">Producto nuevo *</label>
+                                <select class="form-select" id="producto-nuevo" name="producto_nuevo_id" required>
+                                    <option value="">Elegí…</option>
+                                    @foreach ($productosCambio as $p)<option value="{{ $p->id }}" @selected((string) old('producto_nuevo_id') === (string) $p->id)>{{ $p->nombre }} · {{ $p->codigo }}</option>@endforeach
+                                </select>
+                                @error('producto_nuevo_id')<div class="text-danger small">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-md-6"><label class="form-label" for="motivo-cambio">Motivo *</label>
+                                <input class="form-control" id="motivo-cambio" name="motivo" required minlength="5" maxlength="2000" value="{{ old('motivo') }}" placeholder="Ej.: el cliente pidió TA-30 en lugar de TA-35">
+                                @error('motivo')<div class="text-danger small">{{ $message }}</div>@enderror
+                            </div>
+                            <p class="small text-muted mb-1">Se mantienen la cantidad, las observaciones y las fechas del plan. El cambio queda registrado con tu nombre y el motivo.</p>
+                            <div class="col-12"><button class="btn btn-sm btn-primary">Cambiar producto</button></div>
+                        </form>
+                    </details>
+                @elseif ($planProducto->unidadesProduccion->isNotEmpty())
+                    <p class="small text-muted mt-3 mb-0">El producto no se puede cambiar porque ya tiene unidades generadas. Si cambió, anulá el plan y creá uno nuevo.</p>
+                @endif
+                @if ($cambiosProducto->isNotEmpty())
+                    <div class="mt-3">
+                        <strong class="small">Cambios de producto</strong>
+                        <ul class="small mb-0">
+                            @foreach ($cambiosProducto as $c)
+                                <li>{{ \Carbon\Carbon::parse($c->created_at)->format('d/m/Y H:i') }} · {{ $c->usuario_nombre }}: de <em>{{ $c->producto_anterior_nombre }}</em> a <em>{{ $c->producto_nuevo_nombre }}</em>. Motivo: {{ $c->motivo }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 @if ($planProducto->unidadesProduccion->isEmpty())
                     <form method="POST" action="{{ route('planes.productos.generar-unidades', [$plan, $planProducto]) }}" class="mt-3">
                         @csrf

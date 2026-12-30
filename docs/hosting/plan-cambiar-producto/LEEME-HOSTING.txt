@@ -1,0 +1,43 @@
+﻿PLANES: cambiar el producto de un plan
+======================================
+
+Qué agrega
+- En la pantalla de unidades del plan (Planes › plan › producto), debajo
+  de los datos del producto, aparece el botón "Cambiar producto".
+- Se elige el producto nuevo y se escribe el motivo (obligatorio).
+- Se mantienen la cantidad, las observaciones y las fechas del plan.
+- Queda registrado quién lo cambió, cuándo, de qué producto a cuál y por
+  qué; se ve en la misma pantalla ("Cambios de producto").
+
+Cuándo NO se puede (a propósito)
+- Si ese producto ya tiene unidades (chasis) generadas: pueden tener
+  ventas, calidad y avances cargados. En ese caso se anula el plan y se
+  crea uno nuevo.
+- Si el plan está anulado.
+- Si el producto nuevo ya está en el mismo plan o está inactivo.
+
+Ojo: las fechas de las etapas en "Avances del plan" no se recalculan
+solas; revisalas después del cambio.
+
+Instalación (en este orden)
+1. phpMyAdmin › base comofras_appprod_verif › pestaña SQL:
+   pegar y ejecutar 01-estructura-cambios-producto.sql.
+   El control final tiene que dar tabla 1, motor_innodb 1, migracion 1.
+   Se puede repetir sin error; no borra ni cambia datos.
+2. cPanel › Administrador de archivos: subí archivos-codigo.zip a la
+   carpeta raíz de la aplicación (donde están "app" y "routes") y
+   extraelo tal cual, aceptando reemplazar. Reemplaza 4 archivos:
+     app/Http/Controllers/PlanProduccionController.php
+     routes/web.php
+     resources/views/produccion/planes/unidades.blade.php
+     database/migrations/2026_12_31_120000_create_plan_producto_cambios.php
+3. Si no aparece el botón, borrá los archivos de storage/framework/views
+   (no la carpeta).
+
+No hace falta autoload.
+
+Prueba
+- Abrí https://produccion.comofrasrl.com.ar/planes/492/productos/542/unidades
+  › "Cambiar producto" › elegí el producto correcto › motivo › Cambiar.
+- Arriba tiene que decir el producto nuevo y abajo "Cambios de producto"
+  con tu nombre y el motivo.

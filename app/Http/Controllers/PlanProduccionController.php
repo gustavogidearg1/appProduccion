@@ -504,6 +504,52 @@ class PlanProduccionController extends Controller
             );
     }
 
+    /**
+     * Cambia el producto de una línea del plan. Solo mientras la línea no tenga unidades generadas:
+     * con chasis ya creados (ventas, calidad, avances) hay que anular el plan y hacer uno nuevo.
+     */
+    public function cambiarProducto(Request $request, PlanProduccion $plan, PlanProducto $planProducto)
+    {
+        abort_unless($planProducto->plan_produccion_id === $plan->id, 404);
+        $datos = $request->validate([
+            'producto_nuevo_id' => ['required', 'integer'],
+            'motivo' => ['required', 'string', 'min:5', 'max:2000'],
+        ], [
+            'producto_nuevo_id.required' => 'Elegí el producto nuevo.',
+            'motivo.required' => 'Indicá el motivo del cambio.',
+            'motivo.min' => 'El motivo tiene que tener al menos 5 caracteres.',
+        ]);
+        $error = fn (string $m) => throw ValidationException::withMessages(['producto_nuevo_id' => $m]);
+        $nuevo = Producto::query()->whereKey($datos['producto_nuevo_id'])->where('activo', true)->first(['id', 'codigo', 'nombre']);
+        if (!$nuevo) $error('El producto elegido no existe o está inactivo.');
+
+        DB::transaction(function () use ($plan, $planProducto, $nuevo, $datos, $error, $request) {
+            $plan = PlanProduccion::whereKey($plan->id)->lockForUpdate()->firstOrFail();
+            $linea = PlanProducto::whereKey($planProducto->id)->lockForUpdate()->firstOrFail();
+            if ($plan->estado === 'cancelado') $error('El plan está anulado: reactivalo antes de cambiar el producto.');
+            if ($linea->unidadesProduccion()->exists()) $error('Este producto ya tiene unidades generadas: no se puede cambiar. Anulá el plan y creá uno nuevo con el producto correcto.');
+            if ((int) $linea->producto_id === (int) $nuevo->id) $error('Es el mismo producto que ya tiene la línea.');
+            if (PlanProducto::where('plan_produccion_id', $plan->id)->where('producto_id', $nuevo->id)->exists()) $error('Ese producto ya está en este plan.');
+            $anterior = Producto::query()->whereKey($linea->producto_id)->first(['id', 'codigo', 'nombre']);
+            DB::table('plan_producto_cambios')->insert([
+                'plan_produccion_id' => $plan->id,
+                'plan_producto_id' => $linea->id,
+                'producto_anterior_id' => $linea->producto_id,
+                'producto_anterior_nombre' => $anterior ? trim($anterior->codigo.' · '.$anterior->nombre) : 'Producto #'.$linea->producto_id,
+                'producto_nuevo_id' => $nuevo->id,
+                'producto_nuevo_nombre' => trim($nuevo->codigo.' · '.$nuevo->nombre),
+                'motivo' => trim($datos['motivo']),
+                'usuario_id' => $request->user()?->id,
+                'usuario_nombre' => $request->user()?->name ?? 'sin dato',
+                'created_at' => now(),
+            ]);
+            $linea->update(['producto_id' => $nuevo->id]);
+        });
+
+        return redirect()->route('planes.productos.unidades', [$plan, $planProducto])
+            ->with('success', 'Producto cambiado. Revisá las fechas de las etapas en Avances del plan: no se recalculan solas.');
+    }
+
     public function unidades(
         PlanProduccion $plan,
         PlanProducto $planProducto
@@ -543,12 +589,25 @@ class PlanProduccionController extends Controller
             ->where('activo', true)
             ->pluck('control_calidad_id');
 
+        $hayCambios = \Illuminate\Support\Facades\Schema::hasTable('plan_producto_cambios');
+        $cambiosProducto = $hayCambios
+            ? DB::table('plan_producto_cambios')->where('plan_producto_id', $planProducto->id)->orderByDesc('id')->get()
+            : collect();
+        // Solo se ofrece cambiar el producto mientras la línea no tenga unidades y el plan siga vigente.
+        $productosCambio = $hayCambios && $plan->estado !== 'cancelado' && $planProducto->unidadesProduccion->isEmpty()
+            ? Producto::query()->where('activo', true)
+                ->whereNotIn('id', $plan->planProductos->pluck('producto_id'))
+                ->orderBy('nombre')->get(['id', 'codigo', 'nombre'])
+            : null;
+
         return view(
             'produccion.planes.unidades',
             compact(
                 'plan',
                 'planProducto',
-                'controlesFamiliaIds'
+                'controlesFamiliaIds',
+                'cambiosProducto',
+                'productosCambio'
             )
         );
     }

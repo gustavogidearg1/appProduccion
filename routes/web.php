@@ -70,6 +70,9 @@ Route::middleware('auth')->group(function () {
         [PlanProduccionController::class, 'unidades']
     )->name('planes.productos.unidades');
 
+    Route::put('/planes/{plan}/productos/{planProducto}/producto', [PlanProduccionController::class, 'cambiarProducto'])
+        ->name('planes.productos.cambiar');
+
     Route::get(
         '/planes/{plan}/productos/{planProducto}/unidades/{unidad}/edit',
         [PlanProduccionController::class, 'editUnidad']
