@@ -1,0 +1,33 @@
+﻿ARREGLO: error 500 en Avances del plan + el sector Administrador administra
+==========================================================================
+
+1) Error 500 en /planes/{n}/avances (urgente)
+   En el hosting, app/Http/Controllers/AvanceProduccionController.php quedó
+   con el contenido de TableroProduccionController (el log dice "Cannot
+   declare class TableroProduccionController, because the name is already
+   in use ... AvanceProduccionController.php:11").
+   Este paquete trae los DOS controladores correctos.
+
+2) El sector Administrador da permisos de administrador
+   Quien tiene asignado el sector Administrador (activo, de la misma
+   empresa) puede ahora lo mismo que un admin_sitio / admin_empresa en esta
+   app: planificar y corregir fechas reales de los avances del plan y
+   editar en Mantenimiento. No hace falta darle roles en Club Comofra.
+
+No hay SQL. No hace falta autoload.
+
+Instalación (cPanel › Administrador de archivos)
+1. Subí archivos-codigo.zip a la carpeta raíz de la aplicación (donde está
+   la carpeta "app") y extraelo, aceptando reemplazar. Reemplaza 3 archivos:
+     app/Http/Controllers/AvanceProduccionController.php
+     app/Http/Controllers/TableroProduccionController.php
+     app/Models/User.php
+   Importante: extraer el ZIP tal cual, sin cambiar nombres ni moverlos.
+2. Si sigue el error, borrá los archivos de storage/framework/views
+   (no la carpeta).
+
+Prueba
+- Abrí https://produccion.comofrasrl.com.ar/planes/467/avances: carga.
+- Abrí el Gantt por sector: carga, sin Mezanizado.
+- Con Damián (sector Administrador): en Avances del plan puede editar
+  las fechas planificadas y las reales.

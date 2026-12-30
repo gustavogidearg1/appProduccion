@@ -48,7 +48,8 @@ class User extends Authenticatable
 
     public function administraAvancesGlobales(): bool
     {
-        return $this->activo && $this->hasAnyRole(['admin_sitio', 'admin_empresa']);
+        // Administra quien tiene rol de administrador en Club Comofra o el sector Administrador activo.
+        return $this->activo && ($this->hasAnyRole(['admin_sitio', 'admin_empresa']) || in_array('administrador', $this->areas(), true));
     }
 
     /**

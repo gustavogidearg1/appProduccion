@@ -50,6 +50,15 @@ class AccesoPorSectorTest extends TestCase
         $this->assertFalse(User::find(6)->puedeVerArea('produccion|calidad'));
     }
 
+    public function test_el_sector_administrador_administra_aunque_solo_tenga_rol_empleado(): void
+    {
+        // Caso real: sector Administrador activo y sin roles de administrador en Club Comofra.
+        $this->assertTrue($this->usuario(20, [1, 2])->setRelation('roles', collect())->administraAvancesGlobales());
+        $this->assertFalse($this->usuario(21, [2, 3, 7, 8])->setRelation('roles', collect())->administraAvancesGlobales());
+        // Administrador de otra empresa o con la asignación inactiva: no administra.
+        $this->assertFalse($this->usuario(22, [9], [1])->setRelation('roles', collect())->administraAvancesGlobales());
+    }
+
     public function test_rutas_menu_e_inicio_segun_sector(): void
     {
         $operario = $this->usuario(10, []);
