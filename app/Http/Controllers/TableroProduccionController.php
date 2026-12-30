@@ -220,7 +220,8 @@ class TableroProduccionController extends Controller {
             }
         }
         // Cada etapa compara todos los planes filtrados, sin depender de la página.
-        $sectoresGantt=\App\Services\SectoresProduccion::ordenar($etapas->where('alcance','plan')->whereIn('codigo',\App\Services\SectoresProduccion::CODIGOS));
+        // Mezanizado no se muestra en el Gantt (pedido de Producción, 30/12/2026); sus avances siguen cargándose y viéndose en las demás pantallas.
+        $sectoresGantt=\App\Services\SectoresProduccion::ordenar($etapas->where('alcance','plan')->whereIn('codigo',array_diff(\App\Services\SectoresProduccion::CODIGOS, ['MEZANIZADO'])));
         if (empty($filtros['numero_plan_gantt']) && !empty($filtros['plan_gantt'])) {
             $filtros['numero_plan_gantt'] = $planesTodos->firstWhere('id', $filtros['plan_gantt'])?->numero;
         }

@@ -1,0 +1,21 @@
+﻿GANTT POR SECTOR: sin el sector Mezanizado
+==========================================
+
+Qué cambia
+- En el Gantt por sector (Producción › Gantt por sector, y el Gantt del
+  Tablero) ya no aparece el sector Mezanizado, ni en el gráfico ni en el
+  filtro "Sector".
+- No se borra nada: los avances de Mezanizado se siguen cargando y se ven
+  en el Tablero, Avance por etapa, Producción móvil y en cada plan.
+
+No hay SQL. No hace falta autoload.
+
+Instalación (cPanel › Administrador de archivos)
+1. Subí archivos-codigo.zip a la carpeta raíz de la aplicación (donde está
+   la carpeta "app") y extraelo, aceptando reemplazar.
+   Reemplaza un solo archivo: app/Http/Controllers/TableroProduccionController.php
+
+Prueba
+- Abrí https://produccion.comofrasrl.com.ar/planificacion/gantt: los
+  sectores van de Corte a Prepintura, sin Mezanizado.
+- En el Tablero, la tarjeta de Mezanizado sigue mostrando sus planes.

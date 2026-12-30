@@ -68,6 +68,17 @@ class TableroPlanesPorEtapaTest extends TestCase
         $this->assertSame(0.0,(float)$ue['Corte']['sin_ue']);
     }
 
+    public function test_mezanizado_no_se_muestra_en_el_gantt_pero_sigue_en_el_tablero(): void
+    {
+        DB::table('etapas_produccion')->insert(['id'=>4,'codigo'=>'MEZANIZADO','nombre'=>'Mezanizado','alcance'=>'plan','orden'=>4,'activo'=>true]);
+        $id=$this->plan(1006,2);
+        DB::table('avances_produccion')->insert(['plan_produccion_id'=>$id,'etapa_id'=>4,'estado'=>'en_proceso','fecha_inicio'=>'2026-11-20']);
+        $r=$this->tablero();
+        $this->assertSame(['Corte'],array_column($r['ganttEtapas'],'nombre'));
+        $this->assertNotContains('MEZANIZADO',$r['sectoresGantt']->pluck('codigo')->all());
+        $this->assertSame(1,collect($r['tarjetas'])->firstWhere('nombre','Mezanizado')['cantidad']);
+    }
+
     public function test_cinco_chasis_cuentan_un_plan_y_el_detalle_conserva_las_cinco_unidades(): void
     {
         $id=$this->plan(1006,5);
