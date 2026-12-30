@@ -36,6 +36,7 @@
         'abm' => ['ABM', [
             ['productos.index', 'Productos', 'bi-boxes', ['productos.*']],
             ['clientes.index', 'Clientes', 'bi-people', ['clientes.*']],
+            ['proveedores.index', 'Proveedores', 'bi-truck', ['proveedores.*']],
             ['plazos.index', 'Plazos y calendario', 'bi-calendar-week', ['plazos.*']],
         ]],
     ];

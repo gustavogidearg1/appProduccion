@@ -131,7 +131,11 @@ class MantenimientoController extends Controller
         $documentosVencen = DB::table('mantenimiento_maquina_documentos as d')->join('mantenimiento_maquinas as m','m.id','=','d.maquina_id')->where('m.company_id', $e)->where('m.estado','activa')
             ->whereNull('d.anulado_en')->whereNull('d.reemplazado_en')->whereNotNull('d.vencimiento')->where('d.vencimiento','<=', today()->addDays(\App\Services\ChecklistMantenimiento::DIAS_AVISO)->toDateString())
             ->orderBy('d.vencimiento')->limit(20)->get(['d.id','d.titulo','d.vencimiento','m.id as maquina_id','m.numero','m.nombre']);
-        return compact('frenados','sinDecision','fallas','pendientesHoy','ordenesAlta','vencimientos','documentosVencen');
+        // Seguro, ART y demás documentos de proveedores activos, vencidos o por vencer (la tabla puede no existir todavía en el hosting).
+        $proveedoresVencen = \Illuminate\Support\Facades\Schema::hasTable('proveedor_documentos') ? DB::table('proveedor_documentos as d')->join('proveedores as p','p.id','=','d.proveedor_id')->where('p.activo', true)
+            ->whereNull('d.anulado_en')->whereNull('d.reemplazado_en')->whereNotNull('d.vencimiento')->where('d.vencimiento','<=', today()->addDays(\App\Services\ChecklistMantenimiento::DIAS_AVISO)->toDateString())
+            ->orderBy('d.vencimiento')->limit(20)->get(['d.id','d.titulo','d.vencimiento','p.id as proveedor_id','p.nombre']) : collect();
+        return compact('frenados','sinDecision','fallas','pendientesHoy','ordenesAlta','vencimientos','documentosVencen','proveedoresVencen');
     }
     public function maquinaForm(Request $q) { $this->escritura($q); $m=null; return view('mantenimiento.maquina-form',compact('m')+['editarMant'=>true]); }
     public function maquinaGuardar(Request $q, ?int $id = null)

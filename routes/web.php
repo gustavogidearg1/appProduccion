@@ -3,6 +3,7 @@
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProductoController;
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\ProveedorController;
 use App\Http\Controllers\PlanProduccionController;
 use App\Http\Controllers\UnidadComponenteController;
 use App\Http\Controllers\ProductoComponenteController;
@@ -36,6 +37,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/productos', [ProductoController::class, 'index'])->name('productos.index');
     Route::resource('clientes', ClienteController::class)
         ->except(['show']);
+    Route::resource('proveedores', ProveedorController::class)->parameters(['proveedores' => 'proveedor']);
+    Route::post('/proveedores/{proveedor}/documentos', [ProveedorController::class, 'documentoCrear'])->name('proveedores.documentos.crear');
+    Route::post('/proveedores/{proveedor}/documentos/{documento}/anular', [ProveedorController::class, 'documentoAnular'])->whereNumber('documento')->name('proveedores.documentos.anular');
+    Route::get('/proveedores/{proveedor}/documentos/{documento}', [ProveedorController::class, 'documento'])->whereNumber('documento')->name('proveedores.documentos.ver');
 
     Route::get('/planes', [PlanProduccionController::class, 'index'])
         ->name('planes.index');
@@ -371,6 +376,8 @@ $accesoPorArea = [
         'mantenimiento.qr.etiquetas', 'mantenimiento.qr.generar', 'mantenimiento.qr.quitar', 'mantenimiento.operadores*',
         'mantenimiento.documentos.crear', 'mantenimiento.documentos.anular'],
     'ventas' => ['ventas.*'],
+    // Proveedores: los carga Mantenimiento (más adelante también Abastecimiento).
+    'mantenimiento|administrador' => ['proveedores.*'],
     'administrador' => ['productos.*', 'clientes.*', 'plazos.*'],
 ];
 foreach (Route::getRoutes() as $ruta) {

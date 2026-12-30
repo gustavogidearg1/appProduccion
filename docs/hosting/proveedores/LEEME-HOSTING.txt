@@ -1,0 +1,55 @@
+﻿PAQUETE: PROVEEDORES (ABM CON SEGURO Y ART)
+
+ANTES: tienen que estar instalados, en este orden, "acceso-por-sector", "mantenimiento-mis-ordenes",
+"mantenimiento-historial-documentos" y "mantenimiento-correo-autor".
+Este paquete trae routes/web.php y MantenimientoController.php completos, que ya incluyen esos cambios.
+
+QUÉ CAMBIA
+- Menú lateral > ABM > "Proveedores" (/proveedores). También botón "Proveedores" en las secciones de Mantenimiento.
+  Lo ven y lo cargan los sectores Mantenimiento y Administrador. El resto recibe "Sin acceso".
+  * Lista con buscador (nombre, CUIT, rubro, contacto, código) y filtro Activos / Inactivos / Todos.
+    Cada proveedor muestra si le falta el seguro o la ART, o si están vencidos o por vencer.
+  * Alta y edición: nombre, CUIT (se controla el dígito verificador y se guarda como 30-12345678-9; no se repite),
+    código del sistema de gestión (opcional), rubro, contacto, teléfono, correo, dirección, localidad,
+    observaciones y Activo sí/no. Queda quién lo dio de alta y quién lo modificó por última vez.
+  * Ficha del proveedor con sus documentos: seguro, ART, habilitación u otro, con archivo (PDF o foto) o enlace,
+    fecha de emisión y vencimiento. "Renovar" guarda el nuevo y deja el anterior como versión anterior.
+    "Anular" pide motivo. No se borra nada.
+  * Un proveedor solo se puede eliminar si no tiene documentos (cargado por error). Si tiene, se pone Inactivo.
+- Panel de mantenimiento: alerta "Documentos de proveedores por vencer" (vencidos o que vencen en 30 días,
+  solo proveedores activos).
+
+HAY SQL: crea las tablas proveedores y proveedor_documentos (InnoDB). No borra ni cambia datos.
+HAY CLASES NUEVAS: hay que subir también autoload-composer.zip (si no, da "Target class ... does not exist").
+
+ORDEN (importante: primero el SQL, después los archivos)
+1. phpMyAdmin > base comofras_appprod_verif > pestaña SQL > pegar 01-estructura-proveedores.sql > Continuar.
+   El control final tiene que dar: tablas 2, motor_innodb 2, proveedores 0, migracion 1.
+   Si da error: copiar el renglón "#número - mensaje" y avisar. No seguir con el paso 2.
+2. Copia de seguridad de los archivos de la lista de abajo y de la carpeta vendor/composer.
+3. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+4. Extraer autoload-composer.zip en la raíz del proyecto, sobrescribiendo (vendor/autoload.php y vendor/composer/...).
+5. Verificar:
+   - Menú > ABM > Proveedores: dice "Todavía no hay proveedores cargados".
+   - "Nuevo proveedor": cargar uno de prueba real. En su ficha, "Agregar documento": subir el seguro con fecha de vencimiento.
+   - Panel de mantenimiento: si el documento vence en menos de 30 días, aparece la alerta.
+   Si /proveedores da "404", la caché de rutas está vieja: borrar bootstrap/cache/routes-v7.php si existe, o avisar.
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/ProveedorController.php                                   (nuevo)
+  app/Models/Proveedor.php                                                       (nuevo)
+  app/Http/Controllers/MantenimientoController.php
+  routes/web.php
+  database/migrations/2026_12_31_100000_create_proveedores.php                   (nuevo, para que el registro de migraciones coincida)
+  resources/views/abm/proveedores/index.blade.php                                (nuevo)
+  resources/views/abm/proveedores/show.blade.php                                 (nuevo)
+  resources/views/abm/proveedores/create.blade.php                               (nuevo)
+  resources/views/abm/proveedores/edit.blade.php                                 (nuevo)
+  resources/views/abm/proveedores/_form.blade.php                                (nuevo)
+  resources/views/abm/proveedores/documento-campos.blade.php                     (nuevo)
+  resources/views/layouts/menu.blade.php
+  resources/views/mantenimiento/nav.blade.php
+  resources/views/mantenimiento/index.blade.php
+
+Los archivos subidos (seguro, ART) quedan en storage/app/private/proveedores/documentos (no son públicos:
+se abren desde la ficha con el usuario logueado).
