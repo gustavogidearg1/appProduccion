@@ -28,7 +28,7 @@ Por qué se pide así:
 
 **Quién ve qué (acceso por sector).** Cada usuario ve en el menú, y puede abrir, solo lo de los sectores que tiene asignados en Club Comofra:
 - **Todos**, con o sin sector: el grupo **Operación** (Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza, Mis hallazgos de calidad y, para quien no es de Mantenimiento, **Mis órdenes de mantenimiento**).
-- **Mantenimiento**: además, Mis tareas y el Panel de mantenimiento completo.
+- **Mantenimiento**: además, Mis tareas, el Panel de mantenimiento completo y **ABM › Proveedores**.
 - **Administrador**: todo, incluido el ABM.
 - Producción, Calidad y Ventas ven lo suyo.
 
@@ -50,11 +50,14 @@ Si alguien abre una dirección que no le corresponde, ve "Sin acceso" con sus se
 | Cronograma mensual | https://produccion.comofrasrl.com.ar/mantenimiento/cronograma |
 | Indicadores | https://produccion.comofrasrl.com.ar/mantenimiento/indicadores |
 | Mis órdenes de mantenimiento (quien no es de Mantenimiento) | https://produccion.comofrasrl.com.ar/mantenimiento/mis-ordenes |
+| Proveedores (lista, alta y ficha) | https://produccion.comofrasrl.com.ar/proveedores (menú › ABM › Proveedores) |
 | Historial completo de un equipo | Ficha de la máquina › **Historial completo del equipo** (por ejemplo, /mantenimiento/maquinas/11/historial) |
 
 En el menú lateral, **Control de equipos** y **Hallazgo de mantenimiento** están en el grupo Operación, para todos. Quien no es de Mantenimiento tiene además ahí **Mis órdenes de mantenimiento**. El grupo Mantenimiento, que ven solo los sectores Mantenimiento y Administrador, tiene **Mis tareas** y **Panel de mantenimiento**, que es el módulo completo. Cada grupo del menú se abre y se cierra tocando su título, y el navegador recuerda cómo se dejó.
 
-Dentro del Panel están: Mis tareas, Preventivo y máquinas, Controles, Cronograma, Calendario, Hallazgos y órdenes, Indicadores, Registrar hallazgo, Operadores, Datos faltantes y Configuración. Las tres últimas son solo para el supervisor.
+Dentro del Panel están: Mis tareas, Preventivo y máquinas, Controles, Cronograma, Calendario, Hallazgos y órdenes, Indicadores, Registrar hallazgo, Operadores, Datos faltantes, Configuración y Proveedores. Las cuatro últimas son solo para el supervisor.
+
+El grupo **ABM** del menú tiene **Proveedores** para los sectores Mantenimiento y Administrador. Productos, Clientes y Plazos siguen siendo solo del Administrador.
 
 ## ¿Dónde se carga un control?
 
@@ -133,7 +136,8 @@ El equipo queda frenado directamente solo si lo pide un operador registrado o el
    - Si el operador frenó el equipo desde el celular, la orden ya nace con la parada iniciada en ese momento.
    - No se aceptan fechas futuras ni un fin anterior al inicio.
 4. **Repuestos usados**: repuesto, código (opcional), cantidad y unidad (unidad, juego, metro, kg o litro) › Agregar repuesto. Uno cargado por error se quita con "Quitar" y un motivo: queda tachado en el historial, no se borra.
-5. **Registrar seguimiento**, eligiendo la acción:
+5. **Trabajo de proveedores externos**: cuando una parte del trabajo la hizo un proveedor (ver la sección "Trabajo de proveedores externos en la orden").
+6. **Registrar seguimiento**, eligiendo la acción:
    - **Iniciar trabajo**: cuando el técnico empieza.
    - **Agregar nota**: avances, con las **horas-hombre** de esa intervención. Si trabajaron 2 personas 3 horas, son 6.
    - **Trabajo realizado · cerrar y enviar a liberación**. Pide:
@@ -143,10 +147,10 @@ El equipo queda frenado directamente solo si lo pide un operador registrado o el
      - qué hacer para que no se repita (opcional);
      - cuándo volvió a funcionar el equipo, si figuraba parado.
    - Asignar responsable o compromiso, y anular (solo el supervisor).
-6. **Prueba de funcionamiento y liberación**: el supervisor describe la prueba y elige:
+7. **Prueba de funcionamiento y liberación**: el supervisor describe la prueba y elige:
    - "Prueba satisfactoria · liberar";
    - "Prueba no satisfactoria · volver a reparación": la orden vuelve a "en proceso".
-7. Fotos (estado inicial y reparación terminada) e **historial** de todo lo hecho.
+8. Fotos (estado inicial y reparación terminada) e **historial** de todo lo hecho.
 
 **Causas para elegir:**
 - Desgaste normal por uso.
@@ -161,7 +165,7 @@ El equipo queda frenado directamente solo si lo pide un operador registrado o el
 - **Sin determinar**: se usa cuando no se sabe, para no inventar una causa.
 
 **Quién puede hacer qué:**
-- Parada, repuestos, horas, notas, iniciar y cerrar: el supervisor (sector Mantenimiento o Administrador) o el **responsable** asignado a la orden.
+- Parada, repuestos, trabajo de proveedores, horas, notas, iniciar y cerrar: el supervisor (sector Mantenimiento o Administrador) o el **responsable** asignado a la orden.
 - Asignar, anular, editar, liberar y reabrir: solo el supervisor.
 - Una orden liberada o anulada ya no admite cambios. Para corregirla, el supervisor la reabre.
 
@@ -173,6 +177,7 @@ El equipo queda frenado directamente solo si lo pide un operador registrado o el
 - la causa, la solución y la acción para que no se repita;
 - la prueba y la liberación;
 - los repuestos (los quitados aparecen tachados, con su motivo);
+- los proveedores externos: qué hizo cada uno, remito y tiempo fuera de planta;
 - el historial completo.
 
 Las órdenes anteriores a esta mejora muestran "sin dato" en tipo, parada y causa.
@@ -264,6 +269,58 @@ No se manda el correo:
 Si el envío falla, la carga se guarda igual.
 
 El correo de asignación al responsable ya no lleva a quien avisó en copia, porque ahora recibe el suyo. Si después se reasigna la orden, la copia le sigue llegando.
+
+## Proveedores (ABM)
+
+**Dónde:** menú lateral › grupo ABM › **Proveedores** (https://produccion.comofrasrl.com.ar/proveedores). También hay un botón "Proveedores" en las secciones de Mantenimiento. Lo ven y lo cargan los sectores **Mantenimiento** y **Administrador**; el resto recibe "Sin acceso".
+
+Es una lista propia de proveedores de servicios y repuestos. No se mezcla con Clientes, que es de Ventas. Más adelante la van a usar también Producción (trabajo a terceros) y Abastecimiento.
+
+**Lista:**
+- Buscador por nombre, CUIT, rubro, contacto o código, y filtro Activos / Inactivos / Todos.
+- La columna **Documentos** avisa: "Falta Seguro", "Falta ART", "Seguro vencido", "ART vence pronto" o "Al día".
+
+**Alta y edición ("Nuevo proveedor" / "Editar datos"):**
+- Nombre o razón social (obligatorio), CUIT, código del sistema de gestión (opcional), rubro, persona de contacto, teléfono, correo, dirección, localidad y observaciones.
+- **CUIT**: se controla el dígito verificador, se guarda como 30-12345678-9 y no se puede repetir. Si no se sabe, se deja vacío.
+- **Activo sí/no**: un proveedor inactivo no aparece para trabajos nuevos, pero sus datos, documentos y trabajos quedan guardados.
+- Queda registrado quién lo dio de alta y quién lo modificó por última vez.
+
+**Ficha del proveedor:**
+- Datos de contacto (el teléfono y el correo se tocan para llamar o escribir).
+- **Documentos**: seguro (responsabilidad civil o accidentes personales), ART (nómina del personal), habilitación o matrícula, u otro. Cada uno con archivo (PDF o foto) o enlace, fecha de emisión y **vencimiento**.
+  - Estado: Vigente, Vence pronto (30 días antes), Vencido o Sin vencimiento. Sin fecha no se inventa una.
+  - **Renovar**: se carga el documento nuevo y el anterior queda en "Versiones anteriores y anulados".
+  - **Anular**: pide motivo y queda guardado.
+  - Si falta el seguro o la ART vigente, la ficha lo avisa arriba.
+- **Trabajos realizados en la planta**: cada trabajo cargado en una orden, con la fecha, la orden, el equipo, qué hizo y el tiempo fuera de planta.
+
+**Eliminar:** solo si el proveedor no tiene documentos ni trabajos (por ejemplo, se cargó por error). Si tiene, se pone inactivo.
+
+**Por qué:** la ISO 9001 (8.4) pide controlar a los proveedores externos, y Higiene y Seguridad exige que quien trabaja en la planta tenga seguro y ART vigentes.
+
+## Trabajo de proveedores externos en la orden
+
+**Dónde:** dentro de la orden de trabajo, bloque **"Trabajo de proveedores externos"**, debajo de "Repuestos usados".
+
+**Cómo se carga** (botón "Agregar trabajo de un proveedor"):
+1. **Proveedor**: se elige de la lista de proveedores activos. Si no está, el enlace "+ Cargar un proveedor nuevo" abre el alta.
+2. **Fecha del trabajo**: no se aceptan fechas futuras.
+3. **Remito / N° de informe** (opcional).
+4. **Qué hizo el proveedor** (obligatorio).
+5. **Informe del proveedor** (PDF o foto, opcional): queda adjunto a la orden.
+6. Si el equipo o la pieza **salió de la planta** (se reparó en el taller del proveedor), se tilda la casilla y se completa "Salió el" y, si ya volvió, "Volvió el".
+
+**Después:**
+- Si todavía no volvió, la orden dice "todavía no volvió". Cuando vuelve, se toca **"Registrar vuelta"** con la fecha, y queda cuántos días estuvo fuera de planta.
+- Un trabajo cargado por error se quita con **"Quitar"** y un motivo: queda tachado, no se borra.
+- Se puede cargar más de un trabajo por orden (por ejemplo, si intervinieron dos proveedores o hubo que rehacerlo).
+
+**Quién lo carga:** el supervisor o el responsable de la orden, mientras no esté liberada ni anulada.
+
+**Dónde queda:** en el historial de la orden, en el **historial completo del equipo**, en el **informe para imprimir** y en la ficha del proveedor ("Trabajos realizados en la planta").
+
+**Por ahora no incluye:** el costo (se va a cargar más adelante, con la orden de compra) ni la evaluación del proveedor (más adelante, con fecha de próxima evaluación). Un certificado que traiga el proveedor con vencimiento (por ejemplo, una prueba hidráulica) se sube además en la ficha de la máquina, en Documentos, para que avise.
 
 ## Datos faltantes (supervisor)
 
@@ -420,10 +477,11 @@ Solo figura lo que se cargó en el sistema: lo que no tiene hora sale sin hora y
 - Órdenes de prioridad alta abiertas.
 - Operadores con fechas vencidas o por vencer.
 - **Documentos de equipos por vencer**: documentos vencidos (en rojo) o que vencen en los próximos 30 días, solo de equipos activos.
+- **Documentos de proveedores por vencer**: seguro, ART y demás documentos vencidos (en rojo) o que vencen en los próximos 30 días, solo de proveedores activos.
 
 Cada alerta lleva a la pantalla donde se resuelve.
 
-## Estado actual (29/12/2026)
+## Estado actual (30/12/2026)
 
 - El módulo está instalado en Producción.
 - Hay cargados 10 tipos de máquina con 124 máquinas asignadas, 9 tipos de registro y 9 checklists.
@@ -435,7 +493,8 @@ Cada alerta lleva a la pantalla donde se resuelve.
 - **Acceso por sector** (29/12/2026): cada usuario ve solo lo de su sector de Club Comofra y el menú se contrae por grupo. Antes de usarlo hay que revisar los sectores asignados a cada persona.
 - **Mis órdenes de mantenimiento**, **Historial del equipo** y **Documentos con vencimiento** quedaron terminados el 29/12/2026.
 - **Correo a quien avisó la falla** (29/12/2026): le llega al cargarla, cuando se resuelve y si se anula.
-- En estudio: registrar los **servicios de proveedores externos** dentro de la orden y del preventivo (proveedor, remito, informe en PDF y evaluación al liberar). Está la maqueta; falta que Mantenimiento confirme las definiciones. No está disponible todavía.
+- **Proveedores** (ABM con seguro y ART con vencimiento) y **trabajo de proveedores externos en la orden** quedaron terminados el 30/12/2026. Todavía no hay proveedores cargados: hay que cargarlos antes de usarlo.
+- Para más adelante, ya definido: evaluación de proveedores (con fecha de próxima evaluación) e informe del proveedor; costos con la orden de compra; catálogo de repuestos con "¿Lleva stock? Sí/No"; y un módulo de Abastecimiento (requerimiento › orden de compra › informe de recepción › stock, con el consumo descontado desde la orden de trabajo).
 - De unos 465 preventivos, la mayoría (alrededor de 406) todavía no tiene fecha: se completan en Datos faltantes. Las máquinas todavía no tienen cargados serie, modelo, año ni horómetro.
 
 Próximos pasos:
@@ -445,14 +504,15 @@ Próximos pasos:
 4. Hacer una primera prueba en el celular.
 5. Confirmar las normas con Higiene y Seguridad.
 6. Completar en Datos faltantes las fechas de los preventivos y el tipo de las máquinas que no lo tienen.
-7. Explicar a los operadores.
+7. Cargar los proveedores habituales con su seguro y ART.
+8. Explicar a los operadores.
 
 **Próximas fases:**
 - Fase 2: ya están hechos la orden de trabajo completa, "Mis tareas" y "Datos faltantes". Falta la habilitación de operadores por tipo de máquina, que se hará cuando se publique algún checklist de otro tipo (por ejemplo, puente grúa o izaje).
-- Fase 3: el cronograma mensual ya está hecho. Falta repuestos y stock.
+- Fase 3: el cronograma mensual ya está hecho. Falta el catálogo de repuestos; el stock va con el módulo de Abastecimiento.
 - Fase 4: los indicadores ya están hechos. Falta la ayuda dentro de la app.
 
-El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimiento, el historial del equipo, los documentos con vencimiento y el correo a quien avisó la falla se adelantaron y ya están hechos.
+El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimiento, el historial del equipo, los documentos con vencimiento, el correo a quien avisó la falla, Proveedores y el trabajo de proveedores externos en la orden se adelantaron y ya están hechos.
 
 ## Preguntas frecuentes
 
@@ -497,3 +557,14 @@ El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimient
 - **Un documento viejo no muestra si vence.** Se cargó sin fecha de vencimiento. Tocá **Renovar**, volvé a subirlo y poné la fecha "Vence": desde ahí avisa.
 - **¿Cuándo avisa que vence un documento?** 30 días antes, en el tablero de alertas del Panel de mantenimiento; cuando ya venció, en rojo.
 - **¿Se pueden cargar los trabajos de un proveedor externo?** Todavía no como tal. Por ahora se anotan en la orden (en "Trabajo realizado") y el informe del proveedor se puede subir como documento del equipo.
+
+- **¿Dónde cargo un proveedor?** Menú › ABM › Proveedores › Nuevo proveedor. Lo pueden hacer los sectores Mantenimiento y Administrador.
+- **El CUIT no me deja guardar.** Revisá los 11 números: la app controla el dígito verificador. Si no lo sabés, dejalo vacío y completalo después.
+- **¿Cómo cargo el seguro o la ART del proveedor?** En su ficha › Agregar documento: elegí el tipo, subí el PDF o la foto y poné la fecha "Vence". Avisa 30 días antes en el panel de Mantenimiento.
+- **Llegó la póliza nueva, ¿borro la vieja?** No. Tocá "Renovar" en el documento actual y subí el nuevo: el anterior queda guardado como versión anterior.
+- **Un proveedor ya no trabaja con nosotros.** Editá sus datos y destildá "Proveedor activo". No se borra: quedan sus documentos y trabajos.
+- **¿Dónde anoto que el compresor lo arregló un proveedor?** En la orden de trabajo › Trabajo de proveedores externos › Agregar trabajo de un proveedor. Elegí el proveedor, escribí qué hizo y subí su informe.
+- **El equipo se fue al taller del proveedor.** Al cargar el trabajo tildá "salió de la planta" y poné "Salió el". Cuando vuelva, tocá "Registrar vuelta" en ese trabajo.
+- **No me aparece el proveedor en la orden.** No está cargado o está inactivo. Cargalo o activalo en ABM › Proveedores.
+- **¿Dónde veo todo lo que hizo un proveedor?** En su ficha, en "Trabajos realizados en la planta".
+- **¿Se carga lo que cobró el proveedor?** Todavía no. El costo se va a cargar más adelante, con la orden de compra.
