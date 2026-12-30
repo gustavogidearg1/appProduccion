@@ -62,6 +62,17 @@ th{background:#F3F4F6}
 @endforeach
 </table>@endif
 
+@if($servicios->isNotEmpty())
+<h2>Proveedores externos</h2>
+<table>
+<tr><th>Fecha</th><th>Proveedor</th><th>Qué hizo</th><th>Remito / informe</th><th>Fuera de planta</th></tr>
+@foreach($servicios as $s)
+<tr @class(['tachado' => $s->anulado_en])><td>{{ \Carbon\Carbon::parse($s->fecha)->format('d/m/Y') }}</td><td>{{ $s->proveedor_nombre }}</td><td class="pre">{{ $s->trabajo }}@if($s->anulado_en) (quitado: {{ $s->anulado_motivo }})@endif</td><td>{{ $s->remito ?: '—' }}{{ $s->archivo_nombre ? ' · '.$s->archivo_nombre : '' }}</td>
+<td>@if($s->salio_el){{ \Carbon\Carbon::parse($s->salio_el)->format('d/m/Y') }}{{ $s->volvio_el ? ' al '.\Carbon\Carbon::parse($s->volvio_el)->format('d/m/Y') : ', sin volver todavía' }}@else — @endif</td></tr>
+@endforeach
+</table>
+@endif
+
 <h2>Historial</h2>
 <table>
 <tr><th>Fecha</th><th>Acción</th><th>Detalle</th><th class="num">Horas</th><th>Quién</th></tr>

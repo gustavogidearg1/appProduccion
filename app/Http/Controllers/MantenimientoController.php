@@ -168,7 +168,8 @@ class MantenimientoController extends Controller
     public const HISTORIAL_TIPOS = ['preventivo' => ['Preventivos', 'bi-tools'], 'orden' => ['Órdenes de trabajo', 'bi-wrench-adjustable'], 'control' => ['Controles', 'bi-clipboard-check'],
         'habilitacion' => ['Habilitación de uso', 'bi-sign-stop'], 'documento' => ['Documentos', 'bi-file-earmark-text'], 'equipo' => ['Datos del equipo', 'bi-gear']];
     private const HISTORIAL_ORDEN = ['planificar' => 'Planificada', 'iniciar' => 'Trabajo iniciado', 'finalizar' => 'Trabajo terminado', 'liberar' => 'Prueba aprobada: equipo liberado', 'rechazar' => 'Prueba no aprobada',
-        'anular' => 'Orden anulada', 'reabrir' => 'Orden reabierta', 'nota' => 'Nota', 'editar' => 'Orden editada'];
+        'anular' => 'Orden anulada', 'reabrir' => 'Orden reabierta', 'nota' => 'Nota', 'editar' => 'Orden editada',
+        'servicio_externo' => 'Servicio de proveedor externo', 'servicio_vuelta' => 'Volvió del proveedor', 'servicio_quitado' => 'Servicio de proveedor quitado'];
     private const HISTORIAL_EQUIPO = ['frenada' => ['habilitacion', 'Equipo frenado: no usar'], 'qr_generado' => ['equipo', 'QR generado'], 'qr_regenerado' => ['equipo', 'QR generado de nuevo'],
         'qr_quitado' => ['equipo', 'QR quitado'], 'datos_completados' => ['equipo', 'Datos del equipo completados']];
     public function maquinaHistorial(Request $q, int $id)
@@ -521,23 +522,26 @@ class MantenimientoController extends Controller
     public function orden(Request $q, int $id)
     {
         $o=$this->buscarOrden($q,$id); $m=$o->maquina_id ? $this->equipo($q,$o->maquina_id) : null; $gestionar=$this->puedeEditar($q); $editar=$gestionar || (int)$o->responsable_id===(int)$q->user()->id; $usuarios=$this->responsables($q);
-        [$movimientos,$fotos,$repuestos]=$this->detalleOrden($id);
+        [$movimientos,$fotos,$repuestos,$servicios]=$this->detalleOrden($id);
         $horasHombre=$movimientos->sum(fn ($v) => (float) $v->horas); $paradaHoras=self::horasParada($o);
         $trabajar=$editar && $o->estado!=='anulada' && $o->estado_liberacion!=='liberada';
-        return view('mantenimiento.orden',compact('o','m','editar','gestionar','usuarios','movimientos','fotos','repuestos','horasHombre','paradaHoras','trabajar'));
+        $proveedores=$trabajar && \Illuminate\Support\Facades\Schema::hasTable('mantenimiento_orden_servicios') ? DB::table('proveedores')->where('activo',true)->orderBy('nombre')->get(['id','nombre','rubro']) : null;
+        return view('mantenimiento.orden',compact('o','m','editar','gestionar','usuarios','movimientos','fotos','repuestos','servicios','proveedores','horasHombre','paradaHoras','trabajar'));
     }
     private function detalleOrden(int $id): array
     {
         return [DB::table('mantenimiento_movimientos')->where('orden_id',$id)->orderByDesc('id')->get(),
             DB::table('mantenimiento_fotos')->where('orden_id',$id)->orderBy('id')->get(),
-            DB::table('mantenimiento_orden_repuestos')->where('orden_id',$id)->orderBy('id')->get()];
+            DB::table('mantenimiento_orden_repuestos')->where('orden_id',$id)->orderBy('id')->get(),
+            // La tabla de servicios llega con el paquete de proveedores; si todavía no está, la orden se ve igual.
+            \Illuminate\Support\Facades\Schema::hasTable('mantenimiento_orden_servicios') ? DB::table('mantenimiento_orden_servicios')->where('orden_id',$id)->orderBy('id')->get() : collect()];
     }
     public function ordenInforme(Request $q, int $id)
     {
         $o=$this->buscarOrden($q,$id); $m=$o->maquina_id ? $this->equipo($q,$o->maquina_id) : null;
-        [$movimientos,,$repuestos]=$this->detalleOrden($id);
+        [$movimientos,,$repuestos,$servicios]=$this->detalleOrden($id);
         $horasHombre=$movimientos->sum(fn ($v) => (float) $v->horas); $paradaHoras=self::horasParada($o);
-        return view('mantenimiento.orden-informe',compact('o','m','movimientos','repuestos','horasHombre','paradaHoras'));
+        return view('mantenimiento.orden-informe',compact('o','m','movimientos','repuestos','servicios','horasHombre','paradaHoras'));
     }
     /** Trabajan la orden el supervisor o su responsable, mientras siga abierta o esperando liberación. */
     private function ordenParaTrabajar(Request $q, int $id, bool $lock=false)
@@ -585,6 +589,66 @@ class MantenimientoController extends Controller
             $this->movimiento($q,$id,'repuesto_quitado','Se quitó el repuesto «'.$r->descripcion.'». Motivo: '.$d['motivo'],today()->toDateString());
         });
         return back()->with('success','Repuesto quitado. Queda en el historial.');
+    }
+    // Servicio de un proveedor externo dentro de la orden. Sin costo por ahora; el informe del proveedor queda adjunto.
+    public function ordenServicio(Request $q, int $id)
+    {
+        $this->ordenParaTrabajar($q,$id);
+        $d=$q->validate(['proveedor_id'=>'required|integer','trabajo'=>'required|string|min:3|max:5000','remito'=>'nullable|string|max:60','fecha'=>'required|date_format:Y-m-d|before_or_equal:today',
+            'archivo'=>'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:20480','fuera_planta'=>'nullable|boolean',
+            'salio_el'=>'exclude_unless:fuera_planta,1|required|date_format:Y-m-d|before_or_equal:today','volvio_el'=>'exclude_unless:fuera_planta,1|nullable|date_format:Y-m-d|after_or_equal:salio_el|before_or_equal:today'],
+            ['proveedor_id.required'=>'Elegí el proveedor.','trabajo.required'=>'Escribí qué hizo el proveedor.','salio_el.required'=>'Indicá cuándo salió el equipo o la pieza.',
+             'volvio_el.after_or_equal'=>'La vuelta no puede ser anterior a la salida.','before_or_equal'=>'No se pueden cargar fechas futuras.']);
+        $p=DB::table('proveedores')->where('id',$d['proveedor_id'])->where('activo',true)->first();
+        if (!$p) throw ValidationException::withMessages(['proveedor_id'=>'Elegí un proveedor activo de la lista.']);
+        $ruta=null;
+        if ($q->hasFile('archivo')) { $ruta=$q->file('archivo')->store('mantenimiento/servicios','local'); abort_unless($ruta,500,'No se pudo guardar el archivo.'); }
+        try {
+            DB::transaction(function () use ($q,$id,$d,$p,$ruta) {
+                $this->ordenParaTrabajar($q,$id,true);
+                DB::table('mantenimiento_orden_servicios')->insert(['orden_id'=>$id,'proveedor_id'=>$p->id,'proveedor_nombre'=>$p->nombre,'trabajo'=>$d['trabajo'],'remito'=>$d['remito']??null,
+                    'archivo_ruta'=>$ruta,'archivo_nombre'=>$ruta ? mb_substr($q->file('archivo')->getClientOriginalName(),0,255) : null,'fecha'=>$d['fecha'],
+                    'salio_el'=>$d['salio_el']??null,'volvio_el'=>$d['volvio_el']??null,'autor_id'=>$q->user()->id,'autor_nombre'=>$q->user()->name,'created_at'=>now(),'updated_at'=>now()]);
+                $fuera=!empty($d['salio_el']) ? ' Fuera de planta desde el '.CarbonImmutable::parse($d['salio_el'])->format('d/m/Y').(!empty($d['volvio_el']) ? ' hasta el '.CarbonImmutable::parse($d['volvio_el'])->format('d/m/Y') : ' (todavía no volvió)').'.' : '';
+                $this->movimiento($q,$id,'servicio_externo','Servicio de '.$p->nombre.': '.$d['trabajo'].(!empty($d['remito']) ? ' · Remito/informe '.$d['remito'] : '').'.'.$fuera,$d['fecha']);
+            });
+        } catch (\Throwable $e) {
+            if ($ruta) Storage::disk('local')->delete($ruta);
+            throw $e;
+        }
+        return back()->with('success','Servicio del proveedor agregado a la orden.');
+    }
+    public function ordenServicioVuelta(Request $q, int $id, int $servicio)
+    {
+        $this->ordenParaTrabajar($q,$id);
+        $d=$q->validate(['volvio_el'=>'required|date_format:Y-m-d|before_or_equal:today'],['volvio_el.required'=>'Indicá cuándo volvió.','before_or_equal'=>'No se pueden cargar fechas futuras.']);
+        DB::transaction(function () use ($q,$id,$servicio,$d) {
+            $this->ordenParaTrabajar($q,$id,true);
+            $s=DB::table('mantenimiento_orden_servicios')->where('orden_id',$id)->where('id',$servicio)->whereNull('anulado_en')->whereNotNull('salio_el')->whereNull('volvio_el')->lockForUpdate()->first(); abort_unless($s,404);
+            if ($d['volvio_el'] < $s->salio_el) throw ValidationException::withMessages(['volvio_el'=>'La vuelta no puede ser anterior a la salida ('.CarbonImmutable::parse($s->salio_el)->format('d/m/Y').').']);
+            DB::table('mantenimiento_orden_servicios')->where('id',$s->id)->update(['volvio_el'=>$d['volvio_el'],'updated_at'=>now()]);
+            $this->movimiento($q,$id,'servicio_vuelta','Volvió de '.$s->proveedor_nombre.' el '.CarbonImmutable::parse($d['volvio_el'])->format('d/m/Y').' ('.(CarbonImmutable::parse($s->salio_el)->diffInDays(CarbonImmutable::parse($d['volvio_el']))).' días fuera de planta).',$d['volvio_el']);
+        });
+        return back()->with('success','Vuelta registrada.');
+    }
+    public function ordenServicioQuitar(Request $q, int $id, int $servicio)
+    {
+        $this->ordenParaTrabajar($q,$id);
+        $d=$q->validate(['motivo'=>'required|string|min:3|max:2000'],['motivo.required'=>'Escribí por qué se quita el servicio.']);
+        DB::transaction(function () use ($q,$id,$servicio,$d) {
+            $this->ordenParaTrabajar($q,$id,true);
+            $s=DB::table('mantenimiento_orden_servicios')->where('orden_id',$id)->where('id',$servicio)->whereNull('anulado_en')->lockForUpdate()->first(); abort_unless($s,404);
+            DB::table('mantenimiento_orden_servicios')->where('id',$s->id)->update(['anulado_en'=>now(),'anulado_nombre'=>$q->user()->name,'anulado_motivo'=>$d['motivo'],'updated_at'=>now()]);
+            $this->movimiento($q,$id,'servicio_quitado','Se quitó el servicio de '.$s->proveedor_nombre.'. Motivo: '.$d['motivo'],today()->toDateString());
+        });
+        return back()->with('success','Servicio quitado. Queda en el historial.');
+    }
+    public function ordenServicioArchivo(Request $q, int $id, int $servicio)
+    {
+        $this->buscarOrden($q,$id);
+        $s=DB::table('mantenimiento_orden_servicios')->where('orden_id',$id)->where('id',$servicio)->first();
+        abort_unless($s && $s->archivo_ruta && Storage::disk('local')->exists($s->archivo_ruta),404);
+        return Storage::disk('local')->response($s->archivo_ruta,$s->archivo_nombre,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
     }
     private function movimiento(Request $q, int $id, string $accion, string $detalle, string $fecha, array $extra=[]): void
     {

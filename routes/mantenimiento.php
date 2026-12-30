@@ -34,6 +34,10 @@ Route::middleware('auth')->prefix('mantenimiento')->name('mantenimiento.')->grou
     Route::post('/ordenes/{id}/parada', [M::class,'ordenParada'])->whereNumber('id')->name('ordenes.parada');
     Route::post('/ordenes/{id}/repuestos', [M::class,'ordenRepuesto'])->whereNumber('id')->name('ordenes.repuestos');
     Route::post('/ordenes/{id}/repuestos/{repuesto}/quitar', [M::class,'ordenRepuestoQuitar'])->whereNumber(['id','repuesto'])->name('ordenes.repuestos.quitar');
+    Route::post('/ordenes/{id}/servicios', [M::class,'ordenServicio'])->whereNumber('id')->name('ordenes.servicios');
+    Route::post('/ordenes/{id}/servicios/{servicio}/vuelta', [M::class,'ordenServicioVuelta'])->whereNumber(['id','servicio'])->name('ordenes.servicios.vuelta');
+    Route::post('/ordenes/{id}/servicios/{servicio}/quitar', [M::class,'ordenServicioQuitar'])->whereNumber(['id','servicio'])->name('ordenes.servicios.quitar');
+    Route::get('/ordenes/{id}/servicios/{servicio}/archivo', [M::class,'ordenServicioArchivo'])->whereNumber(['id','servicio'])->name('ordenes.servicios.archivo');
     // Fase 1: configuración, controles con checklist, operadores y documentos.
     Route::get('/configuracion', [MC::class,'index'])->name('config');
     Route::get('/datos-faltantes', [MC::class,'datos'])->name('datos');

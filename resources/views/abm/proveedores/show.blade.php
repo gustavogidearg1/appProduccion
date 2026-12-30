@@ -45,7 +45,7 @@
                 </p>
             </div></div>
 
-            @if($vigentes->isEmpty() && $anteriores->isEmpty())
+            @if($vigentes->isEmpty() && $anteriores->isEmpty() && $trabajos->isEmpty())
             <form method="POST" action="{{ route('proveedores.destroy', $proveedor) }}" onsubmit="return confirm('¿Eliminar este proveedor? Solo se puede porque todavía no tiene documentos.')">
                 @csrf @method('DELETE')
                 <button class="btn btn-sm btn-outline-danger">Eliminar proveedor (cargado por error)</button>
@@ -125,5 +125,28 @@
             </div></div>
         </div>
     </div>
+
+    <div class="card shadow-sm mt-3"><div class="card-body">
+        <h2 class="h5">Trabajos realizados en la planta</h2>
+        @if($trabajos->isEmpty())
+            <p class="text-body-secondary mb-0">Todavía no hay trabajos cargados. Se cargan desde la orden de trabajo, en «Trabajo de proveedores externos».</p>
+        @else
+        <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Fecha</th><th>Orden</th><th>Equipo</th><th>Qué hizo</th><th>Fuera de planta</th></tr></thead>
+            <tbody>
+            @foreach($trabajos as $t)
+                <tr>
+                    <td class="text-nowrap">{{ $fecha($t->fecha) }}</td>
+                    <td>@if(auth()->user()?->puedeVerRuta('mantenimiento.ordenes.ver'))<a href="{{ route('mantenimiento.ordenes.ver', $t->orden_id) }}">OT-{{ $t->orden_id }}</a>@else OT-{{ $t->orden_id }}@endif
+                        <div class="small text-body-secondary">{{ \Illuminate\Support\Str::limit($t->titulo, 60) }}</div></td>
+                    <td>{{ $t->numero ? $t->numero.' · '.$t->maquina : 'Sin equipo' }}</td>
+                    <td class="small" style="white-space:pre-wrap">{{ \Illuminate\Support\Str::limit($t->trabajo, 200) }}@if($t->remito)<br><span class="text-body-secondary">Remito / informe {{ $t->remito }}</span>@endif</td>
+                    <td class="small text-nowrap">@if($t->salio_el){{ $t->volvio_el ? $fecha($t->salio_el).' al '.$fecha($t->volvio_el) : 'Desde el '.$fecha($t->salio_el).', sin volver' }}@else — @endif</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table></div>
+        @endif
+    </div></div>
 </div>
 @endsection

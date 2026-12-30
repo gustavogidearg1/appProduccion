@@ -6,6 +6,7 @@ use App\Models\Proveedor;
 use App\Services\ChecklistMantenimiento;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -38,7 +39,11 @@ class ProveedorController extends Controller
         [$vigentes, $anteriores] = $documentos->partition(fn ($d) => isset($orden[$d->estado]));
         $vigentes = $vigentes->sortBy(fn ($d) => [$orden[$d->estado], $d->vencimiento ?? '9999-12-31'])->values();
         $faltan = collect(['seguro', 'art'])->reject(fn ($t) => $vigentes->contains(fn ($d) => $d->tipo === $t && $d->estado !== 'vencido'))->values();
-        return view('abm.proveedores.show', compact('proveedor', 'vigentes', 'anteriores', 'faltan'));
+        // Trabajos que hizo en órdenes de Mantenimiento (sin los quitados), del más nuevo al más viejo.
+        $trabajos = Schema::hasTable('mantenimiento_orden_servicios') ? DB::table('mantenimiento_orden_servicios as s')->join('mantenimiento_ordenes as o', 'o.id', '=', 's.orden_id')
+            ->leftJoin('mantenimiento_maquinas as m', 'm.id', '=', 'o.maquina_id')->where('s.proveedor_id', $proveedor->id)->whereNull('s.anulado_en')
+            ->orderByDesc('s.fecha')->orderByDesc('s.id')->limit(100)->get(['s.id', 's.orden_id', 's.fecha', 's.trabajo', 's.remito', 's.salio_el', 's.volvio_el', 'o.titulo', 'm.numero', 'm.nombre as maquina']) : collect();
+        return view('abm.proveedores.show', compact('proveedor', 'vigentes', 'anteriores', 'faltan', 'trabajos'));
     }
 
     public function create()
@@ -70,8 +75,9 @@ class ProveedorController extends Controller
     public function destroy(Proveedor $proveedor)
     {
         // Si ya tiene documentos, se conserva como registro: se pone inactivo en lugar de borrarlo.
-        if (DB::table('proveedor_documentos')->where('proveedor_id', $proveedor->id)->exists()) {
-            return back()->withErrors(['proveedor' => 'No se puede eliminar: tiene documentos cargados. Ponelo como inactivo en «Editar».']);
+        if (DB::table('proveedor_documentos')->where('proveedor_id', $proveedor->id)->exists()
+            || (Schema::hasTable('mantenimiento_orden_servicios') && DB::table('mantenimiento_orden_servicios')->where('proveedor_id', $proveedor->id)->exists())) {
+            return back()->withErrors(['proveedor' => 'No se puede eliminar: tiene documentos o trabajos cargados. Ponelo como inactivo en «Editar».']);
         }
         $proveedor->delete();
         return redirect()->route('proveedores.index')->with('success', 'Proveedor eliminado.');

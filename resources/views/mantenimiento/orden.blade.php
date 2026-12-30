@@ -126,6 +126,85 @@
     @endif
 </div>
 
+{{-- Servicios de proveedores externos --}}
+@if($servicios->isNotEmpty() || $proveedores !== null)
+<div class="card card-body mb-3">
+    <h2 class="h5"><i class="bi bi-truck"></i> Trabajo de proveedores externos</h2>
+    @forelse($servicios as $s)
+        <div @class(['border rounded p-2 mb-2', 'text-body-secondary' => $s->anulado_en])>
+            <div class="d-flex flex-wrap justify-content-between gap-2">
+                <div>
+                    <strong>@if($s->anulado_en)<s>{{ $s->proveedor_nombre }}</s>@else{{ $s->proveedor_nombre }}@endif</strong>
+                    <span class="text-body-secondary small">· {{ \Carbon\Carbon::parse($s->fecha)->format('d/m/Y') }} · cargó {{ $s->autor_nombre }}</span>
+                    <p class="mb-1" style="white-space:pre-wrap">{{ $s->trabajo }}</p>
+                    <div class="small">
+                        @if($s->remito)Remito / informe: {{ $s->remito }}@endif
+                        @if($s->archivo_ruta)@if($s->remito) · @endif<a href="{{ route('mantenimiento.ordenes.servicios.archivo', [$o->id, $s->id]) }}" target="_blank" rel="noopener"><i class="bi bi-file-earmark"></i> {{ $s->archivo_nombre }}</a>@endif
+                    </div>
+                    @if($s->salio_el)
+                        <div class="small">Fuera de planta: desde el {{ \Carbon\Carbon::parse($s->salio_el)->format('d/m/Y') }}
+                            @if($s->volvio_el) hasta el {{ \Carbon\Carbon::parse($s->volvio_el)->format('d/m/Y') }} ({{ \Carbon\Carbon::parse($s->salio_el)->diffInDays(\Carbon\Carbon::parse($s->volvio_el)) }} días)
+                            @else <span class="text-warning-emphasis fw-semibold">· todavía no volvió</span>@endif</div>
+                    @endif
+                    @if($s->anulado_en)<small>Quitado por {{ $s->anulado_nombre }}: {{ $s->anulado_motivo }}</small>@endif
+                </div>
+                @if($trabajar && !$s->anulado_en)
+                <div class="d-flex flex-column gap-1">
+                    @if($s->salio_el && !$s->volvio_el)
+                    <details><summary class="small">Registrar vuelta</summary>
+                        <form method="post" action="{{ route('mantenimiento.ordenes.servicios.vuelta', [$o->id, $s->id]) }}" class="d-flex gap-1 mt-1">@csrf
+                            <input class="form-control form-control-sm" type="date" name="volvio_el" required min="{{ $s->salio_el }}" max="{{ today()->toDateString() }}" value="{{ today()->toDateString() }}" aria-label="Volvió el"><button class="btn btn-sm btn-outline-primary">Guardar</button>
+                        </form>
+                    </details>
+                    @endif
+                    <details><summary class="small">Quitar</summary>
+                        <form method="post" action="{{ route('mantenimiento.ordenes.servicios.quitar', [$o->id, $s->id]) }}" class="d-flex gap-1 mt-1">@csrf
+                            <input class="form-control form-control-sm" name="motivo" required minlength="3" placeholder="Motivo"><button class="btn btn-sm btn-outline-danger">Quitar</button>
+                        </form>
+                    </details>
+                </div>
+                @endif
+            </div>
+        </div>
+    @empty
+        <p class="text-body-secondary">Ningún proveedor externo trabajó en esta orden.</p>
+    @endforelse
+    @if($proveedores !== null)
+        @if($proveedores->isEmpty())
+            <p class="small mb-0">Para cargar un servicio externo primero tiene que estar el proveedor en
+                @if(auth()->user()?->puedeVerRuta('proveedores.create'))<a href="{{ route('proveedores.create') }}">ABM › Proveedores</a>@else ABM › Proveedores (pedíselo a Mantenimiento)@endif.</p>
+        @else
+        <details class="mt-1" @if($errors->hasAny(['proveedor_id', 'trabajo', 'remito', 'archivo', 'salio_el', 'volvio_el'])) open @endif>
+            <summary class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg"></i> Agregar trabajo de un proveedor</summary>
+            <form method="post" action="{{ route('mantenimiento.ordenes.servicios', $o->id) }}" enctype="multipart/form-data" class="row g-2 mt-1">@csrf
+                <div class="col-md-6"><label class="form-label" for="srv_prov">Proveedor *</label>
+                    <select class="form-select" id="srv_prov" name="proveedor_id" required><option value="">Elegí…</option>
+                        @foreach($proveedores as $p)<option value="{{ $p->id }}" @selected((string) old('proveedor_id') === (string) $p->id)>{{ $p->nombre }}{{ $p->rubro ? ' · '.$p->rubro : '' }}</option>@endforeach
+                    </select>
+                    @if(auth()->user()?->puedeVerRuta('proveedores.create'))<a class="small" href="{{ route('proveedores.create') }}" target="_blank" rel="noopener">+ Cargar un proveedor nuevo</a>@endif
+                </div>
+                <div class="col-6 col-md-3"><label class="form-label" for="srv_fecha">Fecha del trabajo *</label><input class="form-control" id="srv_fecha" type="date" name="fecha" required max="{{ today()->toDateString() }}" value="{{ old('fecha', today()->toDateString()) }}"></div>
+                <div class="col-6 col-md-3"><label class="form-label" for="srv_remito">Remito / N° de informe</label><input class="form-control" id="srv_remito" name="remito" maxlength="60" value="{{ old('remito') }}"></div>
+                <div class="col-12"><label class="form-label" for="srv_trabajo">Qué hizo el proveedor *</label><textarea class="form-control" id="srv_trabajo" name="trabajo" rows="2" required minlength="3" maxlength="5000" placeholder="Ej.: cambió rodamientos y retenes del cabezal">{{ old('trabajo') }}</textarea></div>
+                <div class="col-md-6"><label class="form-label" for="srv_archivo">Informe del proveedor (PDF o foto)</label><input class="form-control" id="srv_archivo" type="file" name="archivo" accept=".pdf,image/*"><small class="text-body-secondary">Queda en la orden y en el historial del equipo.</small></div>
+                <div class="col-md-6 align-self-center"><input type="hidden" name="fuera_planta" value="0"><div class="form-check"><input class="form-check-input" type="checkbox" id="srv_fuera" name="fuera_planta" value="1" @checked(old('fuera_planta')) data-srv-fuera><label class="form-check-label" for="srv_fuera">El equipo o la pieza salió de la planta (se reparó en el taller del proveedor)</label></div></div>
+                <div class="col-6 col-md-3" data-srv-fechas @if(!old('fuera_planta')) hidden @endif><label class="form-label" for="srv_salio">Salió el *</label><input class="form-control" id="srv_salio" type="date" name="salio_el" max="{{ today()->toDateString() }}" value="{{ old('salio_el') }}"></div>
+                <div class="col-6 col-md-3" data-srv-fechas @if(!old('fuera_planta')) hidden @endif><label class="form-label" for="srv_volvio">Volvió el</label><input class="form-control" id="srv_volvio" type="date" name="volvio_el" max="{{ today()->toDateString() }}" value="{{ old('volvio_el') }}"><small class="text-body-secondary">Si todavía no volvió, dejalo vacío.</small></div>
+                <div class="col-12"><button class="btn btn-outline-primary">Agregar trabajo del proveedor</button></div>
+            </form>
+        </details>
+        <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const c = document.querySelector('[data-srv-fuera]'); if (!c) return;
+            const f = () => document.querySelectorAll('[data-srv-fechas]').forEach(d => { d.hidden = !c.checked; d.querySelector('input').disabled = !c.checked; d.querySelector('#srv_salio')?.toggleAttribute('required', c.checked); });
+            c.addEventListener('change', f); f();
+        });
+        </script>
+        @endif
+    @endif
+</div>
+@endif
+
 {{-- Causa y solución --}}
 @if($o->causa_categoria || $o->solucion)
 <div class="card card-body mb-3">

@@ -1,0 +1,43 @@
+﻿PAQUETE: MANTENIMIENTO - TRABAJO DE PROVEEDORES EXTERNOS EN LA ORDEN
+
+ANTES: tiene que estar instalado el paquete "proveedores" (y los anteriores a ese).
+Este paquete trae MantenimientoController.php y ProveedorController.php completos, que ya incluyen esos cambios.
+
+QUÉ CAMBIA
+- Orden de trabajo: bloque nuevo "Trabajo de proveedores externos", debajo de "Repuestos usados".
+  Lo cargan quienes pueden trabajar la orden (Mantenimiento, Administrador o el responsable), mientras no esté liberada ni anulada.
+  * Proveedor (de la lista de proveedores activos), fecha del trabajo, remito o N° de informe, qué hizo,
+    y el informe del proveedor (PDF o foto).
+  * Si el equipo o la pieza salió de la planta: "Salió el" y "Volvió el". Si todavía no volvió, después se usa
+    "Registrar vuelta" y queda cuántos días estuvo fuera.
+  * "Quitar" pide motivo y queda tachado. No se borra nada.
+  * Si no hay proveedores cargados, la orden indica que primero hay que cargarlos en ABM > Proveedores.
+  * Sin costo por ahora (se va a cargar más adelante, con la orden de compra).
+- Cada paso queda en el historial de la orden y en el historial completo del equipo.
+- El informe para imprimir de la orden muestra los proveedores externos.
+- Ficha del proveedor: lista "Trabajos realizados en la planta", con la orden, el equipo y qué hizo.
+  Un proveedor con trabajos cargados ya no se puede eliminar (se pone inactivo).
+
+HAY SQL: crea la tabla mantenimiento_orden_servicios (InnoDB). No borra ni cambia datos.
+No hay clases nuevas (no hace falta autoload).
+
+ORDEN (importante: primero el SQL, después los archivos)
+1. phpMyAdmin > base comofras_appprod_verif > pestaña SQL > pegar 01-estructura-servicios-externos.sql > Continuar.
+   El control final tiene que dar: tabla 1, motor_innodb 1, proveedores_instalado 1, migracion 1.
+   Si proveedores_instalado da 0 o hay error: avisar y no seguir.
+2. Copia de seguridad de los archivos de la lista de abajo.
+3. Extraer archivos-codigo.zip en la raíz del proyecto, sobrescribiendo.
+4. Verificar:
+   - Abrir una orden abierta: aparece "Trabajo de proveedores externos" con el botón "Agregar trabajo de un proveedor".
+   - Cargar uno de prueba real; en la ficha de ese proveedor aparece en "Trabajos realizados en la planta".
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/MantenimientoController.php
+  app/Http/Controllers/ProveedorController.php
+  routes/mantenimiento.php
+  database/migrations/2026_12_31_110000_mantenimiento_orden_servicios.php        (nuevo, para que el registro de migraciones coincida)
+  resources/views/mantenimiento/orden.blade.php
+  resources/views/mantenimiento/orden-informe.blade.php
+  resources/views/abm/proveedores/show.blade.php
+
+Los informes subidos quedan en storage/app/private/mantenimiento/servicios (no son públicos).
