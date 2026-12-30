@@ -698,7 +698,7 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   ...PARAQUE('Que cada persona vea solo lo de su sector: menos opciones, menos confusión y menos datos a la vista de quien no los necesita. Reportar un problema (hallazgo de calidad, falla de mantenimiento) y completar controles queda para todos, porque la ISO pide que cualquiera pueda avisar.'),
   TABLA(['Sector en Club Comofra', 'Qué ve'], [
     ['Todos (con o sin sector)', 'Operación: Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza, Mis hallazgos de calidad y, si no es de Mantenimiento, Mis órdenes de mantenimiento'],
-    ['Producción (Prod)', 'Tablero, Planes, Producción móvil, Avance por etapa, Gantt por sector'],
+    ['Producción (Prod)', 'Tablero, Planes, Avance por etapa, Gantt por sector, y Producción móvil dentro de Operación (a mano del operario)'],
     ['Calidad (Cal)', 'Controles de calidad, Hallazgos de calidad (todos), Secciones por familia'],
     ['Mantenimiento (Mant)', 'Mis tareas, Panel de mantenimiento completo y ABM › Proveedores'],
     ['Ventas (Ven)', 'Ventas'],

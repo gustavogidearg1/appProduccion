@@ -1,0 +1,22 @@
+﻿MENÚ: "Producción móvil" pasa al grupo Operación
+================================================
+
+Qué cambia
+- En el menú lateral, el botón "Producción móvil" ahora está en el grupo
+  Operación (debajo de "Identificar pieza") y ya no en Producción.
+- Lo siguen viendo solo los usuarios con acceso a Producción. No cambia
+  ningún permiso.
+
+No hay SQL. No hace falta autoload.
+
+Instalación (cPanel › Administrador de archivos)
+1. Subí archivos-codigo.zip a la carpeta raíz de la aplicación (donde está
+   la carpeta "resources") y extraelo, aceptando reemplazar.
+   Reemplaza un solo archivo: resources/views/layouts/menu.blade.php
+2. Si el menú no cambia, borrá los archivos de storage/framework/views
+   (no borres la carpeta).
+
+Prueba
+- Entrá con un usuario de Producción: "Producción móvil" aparece en
+  Operación y no en Producción.
+- Entrá con un usuario sin acceso a Producción: no aparece.

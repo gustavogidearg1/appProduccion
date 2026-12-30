@@ -10,6 +10,7 @@
             ['mantenimiento.ordenes.nueva', 'Hallazgo de mantenimiento', 'bi-tools', ['mantenimiento.ordenes.nueva']],
             ['mantenimiento.controles', 'Control de equipos', 'bi-clipboard-check', ['mantenimiento.controles*']],
             ['piezas.identificar', 'Identificar pieza', 'bi-camera', ['piezas.*']],
+            ['produccion.movil', 'Producción móvil', 'bi-phone', ['produccion.movil']],
             // Fuera de Calidad: el listado muestra solo los hallazgos propios o asignados.
             ...($usuarioMenu?->puedeVerArea('mantenimiento') ? [] : [['mantenimiento.mis-ordenes', 'Mis órdenes de mantenimiento', 'bi-wrench-adjustable', ['mantenimiento.mis-ordenes']]]),
             ...($calidad ? [] : [['hallazgos.index', 'Mis hallazgos de calidad', 'bi-exclamation-triangle', fn () => request()->routeIs('hallazgos.*') && !request()->routeIs('hallazgos.create')]]),
@@ -17,7 +18,6 @@
         'produccion' => ['Producción', [
             ['dashboard', 'Tablero', 'bi-speedometer2', ['dashboard']],
             ['planes.index', 'Planes de producción', 'bi-calendar3', ['planes.*']],
-            ['produccion.movil', 'Producción móvil', 'bi-phone', ['produccion.movil']],
             ['avances.etapa', 'Avance por etapa', 'bi-ui-checks', ['avances.etapa*']],
             ['gantt.sectores', 'Gantt por sector', 'bi-bar-chart-line', ['gantt.sectores']],
         ]],
