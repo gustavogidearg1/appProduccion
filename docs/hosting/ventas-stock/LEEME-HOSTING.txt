@@ -1,0 +1,43 @@
+﻿VENTAS › STOCK: stock disponible para la venta
+==============================================
+
+Qué agrega
+- En el menú, grupo Ventas, el botón "Stock" (lo ven Ventas y el
+  Administrador).
+- Tabla parecida a la dinámica "Stock_Planificado" del Excel:
+  filas Familia › Producto (nombre · código) › Plan, que se abren y cierran
+  con +/−. Abre con familias y productos a la vista y los planes cerrados.
+- Columnas por semana (abre así) o por mes (botón "Por mes"), con el total
+  de cada mes. Más: "Disponible ya" (con OK Calidad), "Más adelante" (lo que
+  cae después del período), "Sin fecha" (producto sin plazo) y Total.
+- Disponible = unidades sin venta (ni reservada ni asignada) y sin cliente.
+  No cuenta entregadas, canceladas ni planes anulados.
+- La fecha es la ENTREGA ESTIMADA de cada chasis: si la fecha prevista ya
+  pasó, se recalcula desde hoy más el plazo del producto (sin fines de
+  semana ni días no laborables), igual que la consulta del Excel.
+- Filtros (contraídos): familia, producto, número de plan, desde y hasta.
+  Por defecto: desde la semana actual hasta el fin del tercer mes siguiente.
+- Solo se muestran las semanas y meses que tienen unidades (según los filtros):
+  las semanas vacías no aparecen.
+- Pasando el mouse por un número se ven los chasis. Cada plan abre sus
+  unidades.
+
+No hay SQL. No hace falta autoload (no hay clases nuevas).
+
+Instalación (cPanel › Administrador de archivos)
+1. Subí archivos-codigo.zip a la carpeta raíz de la aplicación (donde están
+   "app", "routes" y "resources") y extraelo TAL CUAL, aceptando reemplazar,
+   sin renombrar ni mover archivos. Son 5 archivos:
+     app/Http/Controllers/VentaController.php
+     routes/web.php
+     resources/views/layouts/menu.blade.php
+     resources/views/ventas/stock.blade.php        (nuevo)
+     resources/views/ventas/stock-fila.blade.php   (nuevo)
+2. Si no aparece, borrá los archivos de storage/framework/views
+   (no la carpeta).
+
+Prueba
+- Menú › Ventas › Stock: https://produccion.comofrasrl.com.ar/ventas/stock
+- Probá "Por mes" / "Por semana", abrir un producto para ver sus planes y
+  pasar el mouse por un número.
+- Ventas › Ventas tiene que seguir funcionando igual.

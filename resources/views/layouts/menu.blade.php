@@ -31,7 +31,8 @@
             ['mantenimiento.index', 'Panel de mantenimiento', 'bi-tools', fn () => request()->routeIs('mantenimiento.*') && !request()->routeIs('mantenimiento.ordenes.nueva', 'mantenimiento.controles*', 'mantenimiento.mis-tareas', 'mantenimiento.mis-ordenes')],
         ]],
         'ventas' => ['Ventas', [
-            ['ventas.index', 'Ventas', 'bi-cart', ['ventas.*']],
+            ['ventas.index', 'Ventas', 'bi-cart', fn () => request()->routeIs('ventas.*') && !request()->routeIs('ventas.stock')],
+            ['ventas.stock', 'Stock', 'bi-box-seam', ['ventas.stock']],
         ]],
         'abm' => ['ABM', [
             ['productos.index', 'Productos', 'bi-boxes', ['productos.*']],

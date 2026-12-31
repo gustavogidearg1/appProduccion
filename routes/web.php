@@ -238,6 +238,9 @@ Route::middleware('auth')->group(function () {
         [VentaController::class, 'index']
     )->name('ventas.index');
 
+    // Antes de /ventas/{venta} para que "stock" no se tome como una venta.
+    Route::get('/ventas/stock', [VentaController::class, 'stock'])->name('ventas.stock');
+
     Route::get(
         '/ventas/create',
         [VentaController::class, 'create']

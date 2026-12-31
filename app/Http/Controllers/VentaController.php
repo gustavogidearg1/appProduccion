@@ -723,4 +723,116 @@ class VentaController extends Controller
 
         return null;
     }
+
+    /**
+     * Stock disponible para la venta: unidades sin venta activa (ni reservada ni asignada) y sin cliente,
+     * agrupadas por familia › producto › plan y ubicadas por su entrega estimada (EstimadorEntrega:
+     * si la previsión ya pasó, se recalcula desde hoy más el plazo del producto).
+     */
+    public function stock(Request $request)
+    {
+        $f = $request->validate([
+            'familia_id' => ['nullable', 'integer', 'min:1'],
+            'buscar_producto' => ['nullable', 'string', 'max:255'],
+            'plan' => ['nullable', 'integer', 'min:1', 'max:4294967295'],
+            'desde' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
+            'hasta' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:2100-12-31'],
+            'vista' => ['nullable', 'in:semana,mes'],
+        ]);
+        $zona = \App\Services\EstimadorEntrega::ZONA;
+        $hoy = \Carbon\CarbonImmutable::now($zona)->startOfDay();
+        // Las fechas estimadas nunca quedan antes de hoy: por defecto arranca en la semana actual (lunes).
+        $desde = !empty($f['desde']) ? \Carbon\CarbonImmutable::parse($f['desde'], $zona) : $hoy->startOfWeek(\Carbon\CarbonInterface::MONDAY);
+        $hasta = !empty($f['hasta']) ? \Carbon\CarbonImmutable::parse($f['hasta'], $zona) : $desde->startOfMonth()->addMonthsNoOverflow(3)->endOfMonth();
+        if ($hasta->lessThan($desde)) {
+            throw ValidationException::withMessages(['hasta' => 'La fecha Hasta debe ser igual o posterior a Desde.']);
+        }
+        if ($desde->diffInDays($hasta) > 731) {
+            throw ValidationException::withMessages(['hasta' => 'El período puede abarcar hasta dos años.']);
+        }
+        $filtros = ['familia_id' => $f['familia_id'] ?? null, 'buscar_producto' => trim($f['buscar_producto'] ?? ''), 'plan' => $f['plan'] ?? null,
+            'desde' => $desde->toDateString(), 'hasta' => $hasta->toDateString(), 'vista' => $f['vista'] ?? 'semana'];
+
+        $consulta = UnidadProduccion::query()
+            ->whereNotIn('estado', ['entregada', 'cancelada'])
+            ->whereNull('cliente_id')
+            ->whereHas('planProducto.plan', function ($q) use ($filtros) {
+                $q->where('estado', '!=', 'cancelado');
+                if ($filtros['plan']) $q->where('numero', $filtros['plan']);
+            })
+            ->whereDoesntHave('asignaciones', fn ($q) => $q->whereIn('estado', ['reservada', 'asignada'])
+                ->whereHas('detalle.venta', fn ($v) => $v->where('estado', '!=', 'anulada')));
+        if ($filtros['familia_id'] || $filtros['buscar_producto'] !== '') {
+            // El catálogo está en la conexión del Cotizador: primero los productos, después las unidades.
+            $productos = Producto::query();
+            if ($filtros['familia_id']) $productos->where('familia_id', $filtros['familia_id']);
+            if ($filtros['buscar_producto'] !== '') {
+                $texto = '%'.$filtros['buscar_producto'].'%';
+                $productos->where(fn ($q) => $q->where('nombre', 'like', $texto)->orWhere('codigo', 'like', $texto));
+            }
+            $ids = $productos->pluck('id');
+            $consulta->whereHas('planProducto', fn ($q) => $q->whereIn('producto_id', $ids));
+        }
+        $unidades = $consulta->with(['avances.etapa', 'planProducto.plan.avances.etapa', 'planProducto.producto.familia'])->get();
+
+        // Meses y semanas del período, numeradas como NUM.DE.SEMANA(fecha; 2) de Excel (igual que la matriz de /planes).
+        $periodo = app(\App\Services\PlanificacionSemanal::class)->agrupar(collect(), collect(), $filtros['desde'], $filtros['hasta']);
+        $columnas = $periodo['columnas'];
+        $meses = $periodo['meses'];
+
+        $estimador = new \App\Services\EstimadorEntrega();
+        $familias = [];
+        $totales = [];
+        $total = 0;
+        $sumar = function (array &$nodo, string $clave, string $chasis) {
+            $nodo['celdas'][$clave] = ($nodo['celdas'][$clave] ?? 0) + 1;
+            $nodo['chasis'][$clave][] = $chasis;
+            $nodo['total']++;
+        };
+        foreach ($unidades as $u) {
+            $eta = $estimador->calcular($u);
+            if ($eta['excluida']) continue;
+            if ($eta['inmediata']) {
+                $clave = 'ya';
+            } elseif (!$eta['fecha']) {
+                $clave = 'sin';
+            } else {
+                $fecha = \Carbon\CarbonImmutable::parse($eta['fecha'], $zona);
+                $clave = $fecha->lessThan($desde) ? 'antes'
+                    : ($fecha->greaterThan($hasta) ? 'despues' : $fecha->format('Y-m').'-'.\App\Services\PlanificacionSemanal::semana($fecha));
+            }
+            $linea = $u->planProducto;
+            $producto = $linea?->producto;
+            $plan = $linea?->plan;
+            $chasis = $u->chasis ?: 'Unidad '.$u->id;
+            $fid = 'f'.($producto?->familia_id ?? 0);
+            $pid = 'p'.($producto?->id ?? 0);
+            $lid = 'l'.$linea?->id;
+            $familias[$fid] ??= ['nombre' => $producto?->familia?->nombre ?? 'Sin familia', 'celdas' => [], 'chasis' => [], 'total' => 0, 'productos' => []];
+            $familias[$fid]['productos'][$pid] ??= ['nombre' => $producto ? trim($producto->nombre).' · '.$producto->codigo : 'Producto no disponible', 'celdas' => [], 'chasis' => [], 'total' => 0, 'planes' => []];
+            $familias[$fid]['productos'][$pid]['planes'][$lid] ??= ['numero' => $plan?->numero, 'url' => $plan && $linea ? route('planes.productos.unidades', [$plan, $linea]) : null, 'celdas' => [], 'chasis' => [], 'total' => 0];
+            $sumar($familias[$fid], $clave, $chasis);
+            $sumar($familias[$fid]['productos'][$pid], $clave, $chasis);
+            $sumar($familias[$fid]['productos'][$pid]['planes'][$lid], $clave, $chasis);
+            $totales[$clave] = ($totales[$clave] ?? 0) + 1;
+            $total++;
+        }
+        uasort($familias, fn ($a, $b) => strnatcasecmp($a['nombre'], $b['nombre']));
+        foreach ($familias as &$familia) {
+            uasort($familia['productos'], fn ($a, $b) => strnatcasecmp($a['nombre'], $b['nombre']));
+            foreach ($familia['productos'] as &$producto) {
+                uasort($producto['planes'], fn ($a, $b) => ($a['numero'] ?? 0) <=> ($b['numero'] ?? 0));
+            }
+            unset($producto);
+        }
+        unset($familia);
+        // Solo las semanas con unidades (según los filtros); un mes sin ninguna semana con stock no se muestra.
+        $meses = collect($meses)->map(function ($mes) use ($totales) {
+            $mes['keys'] = array_values(array_filter($mes['keys'], fn ($key) => ($totales[$key] ?? 0) > 0));
+            return $mes;
+        })->filter(fn ($mes) => $mes['keys'] !== [])->values()->all();
+        $familiasFiltro = Familia::query()->orderBy('nombre')->get(['id', 'nombre']);
+
+        return view('ventas.stock', compact('familias', 'columnas', 'meses', 'totales', 'total', 'filtros', 'familiasFiltro'));
+    }
 }
