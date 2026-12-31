@@ -1,0 +1,54 @@
+﻿PAQUETE: EXPORTACIÓN DE UNIDADES PARA EXCEL (POWER QUERY) Y POWER BI
+
+ANTES: tiene que estar instalado "ventas-stock" (este paquete trae routes/web.php y el menú completos,
+que ya incluyen ese cambio).
+
+QUÉ AGREGA
+- Menú lateral > ABM > "Exportaciones" (/exportaciones). Solo la ve el sector Administrador.
+- Exportación "Unidades": una fila por chasis de todos los planes, en CSV (separador ";", coma decimal,
+  fechas AAAA-MM-DD):
+  * Plan: número, estado, fecha y mes del plan, fin planificado.
+  * Unidad: chasis, serie, número de unidad, estado, color, código, producto, familia y UE.
+  * Venta: Vendida / Reservada / Sin venta ("Sin dato" en entregadas del historial sin venta cargada),
+    número y fecha de la venta, entrega pactada y cliente.
+  * Por cada etapa: fecha planificada y fecha real de fin. Las etapas del plan (Corte, Plegado...)
+    valen para todas sus unidades.
+  * Etapa actual, entrega estimada (la misma que ves en cada chasis) y fecha de entrega.
+- "Descargar CSV" (con la sesión iniciada) y "Links de acceso": Excel y Power BI no pueden iniciar
+  sesión, así que usan un link con una clave de solo lectura.
+  * Se genera uno por planilla o tablero, con un nombre. Se muestra UNA sola vez: copiarlo en ese momento.
+  * La app guarda solo una huella de la clave (no la clave), cuenta los usos y la fecha del último uso.
+  * "Revocar" lo corta en el momento. Si quien lo generó deja de ser Administrador, deja de servir.
+
+HAY SQL: crea la tabla exportacion_accesos (InnoDB). No borra ni cambia datos.
+HAY UNA CLASE NUEVA (ExportacionController): hay que subir también autoload-composer.zip
+(si no, da "Target class ... does not exist").
+
+ORDEN (importante: primero el SQL, después los archivos)
+1. phpMyAdmin > base comofras_appprod_verif > pestaña SQL > pegar 01-estructura-exportacion-accesos.sql > Continuar.
+   El control final tiene que dar: tabla 1, motor_innodb 1, migracion 1.
+   Si da error: copiar el renglón "#número - mensaje" y avisar. No seguir con el paso 2.
+2. Copia de seguridad de los archivos de la lista de abajo y de la carpeta vendor/composer.
+3. Extraer archivos-codigo.zip en la carpeta raíz de la aplicación (donde están "app", "routes" y
+   "resources") TAL CUAL, aceptando reemplazar, sin renombrar ni mover archivos.
+4. Extraer autoload-composer.zip en la misma carpeta raíz, TAL CUAL, aceptando reemplazar
+   (vendor/autoload.php y vendor/composer/...).
+5. Verificar:
+   - Menú > ABM > Exportaciones: se ve la página.
+   - "Descargar CSV": baja unidades.csv. Abrirlo con Excel o mirar que tenga una fila por chasis.
+   - "Generar link" con un nombre (ej.: Excel Productividad desde Pintura). Copiar el link.
+   - En Excel: Datos > Obtener datos > De otras fuentes > Desde la web > pegar el link > Anónimo > Cargar.
+   - Abrir el link en una ventana de incógnito (sin sesión): tiene que bajar el archivo.
+     Volver a la página: "Usos" sube y figura el último uso.
+   Si /exportaciones da "404", la caché de rutas está vieja: borrar bootstrap/cache/routes-v7.php si existe, o avisar.
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/ExportacionController.php                          (nuevo)
+  resources/views/exportaciones/index.blade.php                           (nuevo)
+  database/migrations/2026_12_31_130000_create_exportacion_accesos.php    (nuevo, para que el registro de migraciones coincida)
+  routes/web.php
+  resources/views/layouts/menu.blade.php
+
+CUIDADO CON LOS LINKS: quien tenga el link puede bajar los datos sin entrar a la app. No pegarlo en
+grupos ni correos fuera de la empresa. Si se filtra: Revocar y generar otro (en Excel, Datos >
+Consultas > editar el origen y pegar el link nuevo).

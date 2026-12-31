@@ -315,6 +315,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/unidades/{unidad}/entrega/fotos/{foto}', [\App\Http\Controllers\EntregaUnidadController::class,'foto'])->name('entregas.foto');
 });
 
+// Exportaciones para Excel (Power Query) y Power BI. La página la ve el Administrador;
+// el CSV se baja con la sesión de un administrador o con un link de acceso (?clave=...), sin login.
+Route::middleware('auth')->group(function () {
+    Route::get('/exportaciones', [\App\Http\Controllers\ExportacionController::class, 'index'])->name('exportaciones.index');
+    Route::post('/exportaciones/accesos', [\App\Http\Controllers\ExportacionController::class, 'crearAcceso'])->name('exportaciones.accesos.crear');
+    Route::delete('/exportaciones/accesos/{acceso}', [\App\Http\Controllers\ExportacionController::class, 'revocarAcceso'])->whereNumber('acceso')->name('exportaciones.accesos.revocar');
+});
+Route::get('/exportar/unidades.csv', [\App\Http\Controllers\ExportacionController::class, 'unidades'])->middleware('throttle:30,1')->name('exportar.unidades');
+
 require __DIR__ . '/auth.php';
 
 Route::middleware('auth')->group(function(){
@@ -384,7 +393,7 @@ $accesoPorArea = [
     'ventas' => ['ventas.*'],
     // Proveedores: los carga Mantenimiento (más adelante también Abastecimiento).
     'mantenimiento|administrador' => ['proveedores.*'],
-    'administrador' => ['productos.*', 'clientes.*', 'plazos.*'],
+    'administrador' => ['productos.*', 'clientes.*', 'plazos.*', 'exportaciones.*'],
 ];
 foreach (Route::getRoutes() as $ruta) {
     foreach ($accesoPorArea as $area => $nombres) {

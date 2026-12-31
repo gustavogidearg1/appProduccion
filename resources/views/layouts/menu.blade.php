@@ -39,6 +39,7 @@
             ['clientes.index', 'Clientes', 'bi-people', ['clientes.*']],
             ['proveedores.index', 'Proveedores', 'bi-truck', ['proveedores.*']],
             ['plazos.index', 'Plazos y calendario', 'bi-calendar-week', ['plazos.*']],
+            ['exportaciones.index', 'Exportaciones', 'bi-filetype-csv', ['exportaciones.*']],
         ]],
     ];
     $menuVisible = [];
