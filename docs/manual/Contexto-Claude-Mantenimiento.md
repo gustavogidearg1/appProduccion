@@ -1,13 +1,13 @@
-# Módulo de Mantenimiento de App Producción (Comofra): contexto para el asistente
+# App Producción (Comofra): contexto para el asistente
 
-Actualizado: 29/12/2026.
+Actualizado: 31/12/2026. Cubre el módulo de Mantenimiento completo y, más abajo, Producción (Tablero, entregas, cambio de producto), Ventas (Stock) y Exportaciones para Excel y Power BI.
 
 ## Cómo tenés que responder
 
 - Respondé en español rioplatense, claro y corto. Quien pregunta puede ser un operador en el taller, un supervisor o un gerente.
 - Cuando expliques cómo hacer algo, da el camino exacto: menú › pantalla › botón, y la dirección web si ayuda.
 - Tus respuestas son orientativas. Lo que sea norma o ley lo confirma Higiene y Seguridad. Las decisiones sobre un equipo (si se usa, si va a reparación) las toma el supervisor en la app, donde quedan registradas.
-- No inventes fechas, horas, causas, normas ni funciones. Si algo no está en este documento, decí que no lo sabés y sugerí consultar a Mantenimiento.
+- No inventes fechas, horas, causas, normas ni funciones. Si algo no está en este documento, decí que no lo sabés y sugerí consultar a Mantenimiento o al responsable del área (Producción, Calidad o Ventas).
 - Si alguien describe una falla peligrosa, recordale primero: no usar el equipo, marcarlo en la app y avisar a Mantenimiento.
 
 ## Qué es y por qué existe
@@ -30,7 +30,7 @@ Por qué se pide así:
 - **Todos**, con o sin sector: el grupo **Operación** (Hallazgo de calidad, Hallazgo de mantenimiento, Control de equipos, Identificar pieza, Mis hallazgos de calidad y, para quien no es de Mantenimiento, **Mis órdenes de mantenimiento**).
 - **Mantenimiento**: además, Mis tareas, el Panel de mantenimiento completo y **ABM › Proveedores**.
 - **Administrador**: todo, incluido el ABM. Desde el 30/12/2026 el sector Administrador alcanza para tener permisos de administrador en toda la app (por ejemplo, planificar y corregir avances del plan), aunque en Club Comofra tenga solo el rol "empleado".
-- Producción, Calidad y Ventas ven lo suyo. **Producción móvil** está en el grupo Operación, pero solo la ven los del sector Producción.
+- Producción, Calidad y Ventas ven lo suyo. **Producción móvil** está en el grupo Operación, pero solo la ven los del sector Producción. **Ventas › Stock** lo ven Ventas y el Administrador. **ABM › Exportaciones** (Excel y Power BI) es solo del Administrador.
 
 Si alguien abre una dirección que no le corresponde, ve "Sin acceso" con sus sectores. La solución es pedirle al administrador que le asigne el sector en Club Comofra; el cambio se aplica en el próximo clic. Quien no es de Mantenimiento igual puede avisar una falla, completar controles y trabajar una orden que tenga asignada.
 
@@ -57,7 +57,7 @@ En el menú lateral, **Control de equipos** y **Hallazgo de mantenimiento** est�
 
 Dentro del Panel están: Mis tareas, Preventivo y máquinas, Controles, Cronograma, Calendario, Hallazgos y órdenes, Indicadores, Registrar hallazgo, Operadores, Datos faltantes, Configuración y Proveedores. Las cuatro últimas son solo para el supervisor.
 
-El grupo **ABM** del menú tiene **Proveedores** para los sectores Mantenimiento y Administrador. Productos, Clientes y Plazos siguen siendo solo del Administrador.
+El grupo **ABM** del menú tiene **Proveedores** para los sectores Mantenimiento y Administrador. Productos, Clientes, Plazos y Exportaciones siguen siendo solo del Administrador.
 
 ## ¿Dónde se carga un control?
 
@@ -481,7 +481,64 @@ Solo figura lo que se cargó en el sistema: lo que no tiene hora sale sin hora y
 
 Cada alerta lleva a la pantalla donde se resuelve.
 
-## Estado actual (30/12/2026)
+## Producción, Ventas y Exportaciones (novedades del 31/12/2026)
+
+Esta parte resume lo nuevo fuera de Mantenimiento. Para otras dudas de planificación, avances o calidad de los implementos, sugerí consultar al responsable de Producción o de Calidad.
+
+### Tablero: tarjetas de planes por etapa
+
+El Tablero (pantalla de inicio de Producción, https://produccion.comofrasrl.com.ar/dashboard) tiene una tarjeta por etapa (Lanzado, Corte, Plegado, etc.). Desde el 31/12/2026 cada etapa muestra la **lista de planes**:
+- Primero los planes que ya arrancaron, ordenados por **cuándo arrancó la producción** (la primera fecha real de inicio de cualquier etapa del plan o de sus unidades). Al lado dice "desde dd/mm".
+- Al final los que todavía no empezaron, por número de plan, con la leyenda "sin empezar".
+- Se ven hasta 4 planes por etapa; si hay más, dice "y N más…".
+- La **etiqueta verde** al lado del número es "con venta / unidades": por ejemplo 2/4 quiere decir que 2 de las 4 unidades del plan en esa etapa están vendidas o reservadas. Gris si ninguna tiene venta. Pasando el mouse se ve el detalle.
+
+### Entregar una unidad sin tener la calidad cargada (regla provisoria)
+
+Mientras no esté definido quién carga los controles de calidad, **la entrega no se frena por calidad**:
+- Para registrar la entrega hace falta: las etapas de producción anteriores completas (hasta Terminado) y una **venta confirmada** con la unidad reservada o asignada. **No** hace falta OK Calidad ni los controles obligatorios.
+- Dónde: en el plan › unidades › botón **Entrega** del chasis, o en la ficha del chasis › **Control de entrega y fotos**, o desde Producción móvil.
+- Si al chasis le falta la calidad, la pantalla de entrega lo avisa en azul ("Calidad pendiente") y deja entregar igual.
+- Calidad puede cargar los controles y cerrar **OK Calidad después de la entrega**; el chasis sigue figurando como entregado.
+
+**Aviso en el Tablero:** arriba aparece en rojo, plegado, **"Controles de calidad pendientes en unidades entregadas · N"**. Al abrirlo ("Ver detalle") se ve cada chasis entregado al que le falta OK Calidad o algún control obligatorio: plan, chasis, producto, fecha de entrega, qué falta y el botón **Cargar calidad**. Solo cuenta las unidades con la entrega registrada en la app (no el historial viejo). La idea es que para una auditoría quede todo completo.
+
+### Cambiar el producto de un plan
+
+Si un plan cambia de producto antes de empezar (el cliente pidió otro modelo): pantalla de unidades del plan › **Cambiar producto**. Se elige el producto nuevo y el **motivo** (obligatorio). Queda registrado quién, cuándo y por qué, y se ve la lista de cambios.
+- Solo se puede si esa línea del plan **todavía no tiene unidades generadas**, el plan no está anulado y el producto nuevo está activo y no está ya en el plan.
+- Las fechas de las etapas del plan **no se recalculan** solas: hay que revisarlas.
+
+### Gantt por sector
+
+Desde el 30/12/2026 el Gantt (https://produccion.comofrasrl.com.ar/planificacion/gantt) **no muestra el sector Mezanizado**. Sus avances se siguen cargando y se ven en las tarjetas del Tablero.
+
+### Ventas › Stock disponible para la venta
+
+Menú › Ventas › **Stock** (https://produccion.comofrasrl.com.ar/ventas/stock). Es una tabla parecida a la dinámica "Stock_Planificado" del Excel:
+- Filas: **Familia › Producto (nombre · código) › Plan**, que se abren y cierran con +/−. Abre con familias y productos a la vista y los planes cerrados. Cada plan tiene un link a sus unidades.
+- Cuenta como disponible la unidad **sin venta (ni reservada ni asignada) y sin cliente**. No cuenta entregadas, canceladas ni planes anulados. Si una venta se anula, sus unidades vuelven al stock.
+- Cada chasis se ubica según su **entrega estimada**, la misma que se ve en el chasis: si la fecha prevista ya pasó, se recalcula desde hoy más el plazo del producto (días hábiles, sin fines de semana ni días no laborables). Es la misma lógica que usaba la planilla de Excel.
+- Columnas: **Disponible ya** (con OK Calidad cerrado y sin demoras activas: lista para entregar), las semanas (abre **por semana**; con el botón **Por mes** se agrupa por mes), **Más adelante** (después del período), **Sin fecha** (el producto no tiene plazo cargado en Plazos y calendario) y **Total**.
+- **Solo se muestran las semanas y meses que tienen unidades**, según los filtros.
+- Filtros (contraídos): familia, producto, número de plan, desde y hasta. Por defecto: desde la semana actual hasta el fin del tercer mes siguiente.
+- Pasando el mouse por un número se ven los chasis. Las semanas empiezan el lunes y se numeran como NUM.DE.SEMANA(fecha; 2) de Excel.
+
+### Exportaciones para Excel (Power Query) y Power BI
+
+Menú › ABM › **Exportaciones** (https://produccion.comofrasrl.com.ar/exportaciones). Solo la ve el sector Administrador. Hay dos exportaciones en CSV (separador ";", coma decimal, fechas AAAA-MM-DD; una celda vacía es "sin dato"):
+- **Unidades**: una fila por chasis de todos los planes. Plan (número, estado, fecha, mes, fin planificado), chasis, serie, estado, color, código, producto, familia, UE, venta (Vendida / Reservada / Sin venta; "Sin dato" en entregadas viejas sin venta cargada), número y fecha de venta, entrega pactada, cliente, etapa actual, fecha planificada y real de cada etapa, entrega estimada y fecha de entrega.
+- **Avances**: una fila por chasis y etapa registrada. Etapa, alcance (Plan o Unidad), estado, inicio y fin planificados y reales, duración y **atraso en días hábiles**, y la situación: A tiempo, Terminada con atraso, Terminada antes, Vencida, En plazo, Sin plan, Anulada o Sin registrar (entregada). Las etapas del plan (Corte, Plegado…) se repiten en cada unidad con alcance "Plan": para contar planes, filtrar por alcance.
+
+**Cómo conectarlo:** Excel y Power BI no pueden iniciar sesión, así que usan un **link de acceso** con una clave de solo lectura:
+1. En Exportaciones › Links de acceso, escribir un nombre (por ejemplo "Excel Productividad desde Pintura") › **Generar link**.
+2. Copiar los links (uno de Unidades y otro de Avances, con la misma clave). **Se muestran una sola vez.**
+3. Excel: Datos › Obtener datos › De otras fuentes › **Desde la web** › pegar el link › acceso **Anónimo** › Cargar. Para traer lo último: Datos › **Actualizar todo**. Power BI: Obtener datos › **Web**, igual.
+4. En la página se ven los usos y el último uso de cada link. **Revocar** lo corta en el momento. Si quien lo generó deja de ser Administrador, el link deja de andar.
+
+Quien tenga el link puede bajar los datos sin entrar a la app: no se comparte fuera de la empresa.
+
+## Estado actual (31/12/2026)
 
 - El módulo está instalado en Producción.
 - Hay cargados 10 tipos de máquina con 124 máquinas asignadas, 9 tipos de registro y 9 checklists.
@@ -495,6 +552,7 @@ Cada alerta lleva a la pantalla donde se resuelve.
 - **Correo a quien avisó la falla** (29/12/2026): le llega al cargarla, cuando se resuelve y si se anula.
 - **Proveedores** (ABM con seguro y ART con vencimiento) y **trabajo de proveedores externos en la orden** quedaron terminados el 30/12/2026. Todavía no hay proveedores cargados: hay que cargarlos antes de usarlo.
 - Otros cambios de la app del 30/12/2026, fuera de Mantenimiento: el Gantt por sector ya no muestra el sector Mezanizado (sus avances se siguen cargando y viendo en el Tablero), y en un plan se puede **cambiar el producto** con motivo mientras ese producto no tenga unidades generadas.
+- Cambios del 31/12/2026, fuera de Mantenimiento: tarjetas del Tablero con los planes ordenados por arranque y la etiqueta verde de unidades con venta; **entrega sin exigir calidad** (regla provisoria) con el aviso rojo de calidad pendiente en el Tablero; **Ventas › Stock**; y **Exportaciones** de Unidades y Avances para Excel y Power BI. Falta la exportación de Planes (una fila por plan y producto).
 - Para más adelante, ya definido: evaluación de proveedores (con fecha de próxima evaluación) e informe del proveedor; costos con la orden de compra; catálogo de repuestos con "¿Lleva stock? Sí/No"; y un módulo de Abastecimiento (requerimiento › orden de compra › informe de recepción › stock, con el consumo descontado desde la orden de trabajo).
 - De unos 465 preventivos, la mayoría (alrededor de 406) todavía no tiene fecha: se completan en Datos faltantes. Las máquinas todavía no tienen cargados serie, modelo, año ni horómetro.
 
@@ -570,3 +628,21 @@ El QR, el tablero de alertas, el acceso por sector, Mis órdenes de mantenimient
 - **¿Dónde veo todo lo que hizo un proveedor?** En su ficha, en "Trabajos realizados en la planta".
 - **¿Se carga lo que cobró el proveedor?** Todavía no. El costo se va a cargar más adelante, con la orden de compra.
 - **Tengo el sector Administrador y no puedo editar.** Revisá en Club Comofra que el sector y su asignación estén activos y sean de tu misma empresa. Si es así y sigue sin dejarte, avisá al responsable de la app.
+
+- **¿Por qué en la tarjeta Lanzado el primer plan no es el de número más bajo?** Porque se ordenan por cuándo arrancó la producción (la primera fecha real de inicio). Los que no empezaron van al final, por número.
+- **¿Qué es el número verde al lado del plan en el Tablero?** Unidades con venta (vendidas o reservadas) sobre las unidades de ese plan en esa etapa. Por ejemplo 2/4.
+- **Quiero entregar un chasis y no tiene los controles de calidad.** Se puede: por ahora la entrega pide las etapas de producción completas hasta Terminado y la venta confirmada, no la calidad. El chasis queda en el aviso rojo del Tablero hasta que Calidad complete sus controles.
+- **No me deja entregar.** Falta alguna etapa de producción anterior (la pantalla dice cuál) o la unidad no tiene una venta confirmada con reserva vigente. Pedile a Ventas que confirme la venta y asigne el chasis.
+- **¿Calidad puede cargar los controles de un chasis ya entregado?** Sí. Cuando quedan aprobados (o "no aplica") todos los controles obligatorios, OK Calidad se cierra solo; el chasis sigue como entregado.
+- **El aviso rojo de calidad pendiente tiene muchos chasis.** Son entregas registradas en la app a las que les falta OK Calidad o algún control obligatorio. Se van yendo solos cuando Calidad los completa con "Cargar calidad".
+- **¿Cómo cambio el producto de un plan?** En la pantalla de unidades del plan › Cambiar producto, con el motivo. Solo si esa línea todavía no tiene unidades generadas.
+- **En Ventas › Stock no aparece un chasis.** Está reservado o asignado a una venta, tiene cliente, ya se entregó, está cancelado o su plan está anulado. Las reservas no cuentan como stock.
+- **En Stock un producto está en "Sin fecha".** El producto no tiene plazo cargado en ABM › Plazos y calendario. Con el plazo cargado pasa a su semana.
+- **En Stock faltan semanas.** Es a propósito: solo se muestran las semanas y meses que tienen unidades disponibles con esos filtros.
+- **¿Qué es "Disponible ya" en Stock?** Unidades sin venta que ya tienen OK Calidad y no tienen demoras activas: listas para entregar.
+- **¿Cómo conecto mi Excel o Power BI a la app?** Menú › ABM › Exportaciones › Generar link, y en Excel: Datos › Obtener datos › Desde la web › pegar el link › Anónimo. Lo puede hacer el sector Administrador.
+- **Perdí el link de la exportación.** No se puede volver a ver: revocalo en Exportaciones y generá otro. En Excel se cambia en Datos › Consultas y conexiones › editar la consulta › Origen.
+- **El Excel dice que no puede acceder al link (403).** El link fue revocado o quien lo generó ya no es Administrador. Hay que generar uno nuevo.
+- **¿Para Avances necesito otro link?** No: la misma clave sirve. Cambiá "unidades.csv" por "avances.csv" en el link.
+- **En la exportación de Avances muchas etapas dicen "Sin plan".** Son etapas sin fecha planificada cargada (hoy la mayoría de las etapas del chasis, salvo Pintura). No es un error.
+- **En la exportación una unidad entregada dice "Sin dato" en Venta.** Es del historial importado: se entregó, pero la venta no está cargada en la app.

@@ -117,7 +117,7 @@ c.push(
   new Paragraph({ spacing: { after: 600 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: VERDE, space: 8 } }, children: [new TextRun({ text: 'Cómo está armada la aplicación de producción de Comofra, por qué se hizo cada parte y dónde está el código importante.', size: 24, color: GRIS })] }),
   P('**Para quién es:** para Gustavo (responsable del sistema) y para cualquier desarrollador que se sume al proyecto.'),
   P('**Cómo leerlo:** cada capítulo empieza por el **para qué** (lo que ve el usuario en planta, ventas o calidad) y después muestra el **cómo** (archivos, tablas y fragmentos de código). No hace falta leerlo de corrido: los capítulos 1 a 4 dan el mapa general y el 5 se puede consultar módulo por módulo.'),
-  P('**Versión:** diciembre 2026 · último commit documentado: `a87bbd2` (cambio de producto del plan, sector Administrador con permisos de administrador, Gantt sin Mezanizado y Producción móvil en Operación; antes, proveedores y trabajo de proveedores externos en la orden, correo a quien avisó la falla, historial del equipo, documentos con vencimiento, Mis órdenes de mantenimiento y acceso por sector).'),
+  P('**Versión:** diciembre 2026 · último commit documentado: `278a06d` (exportaciones de Unidades y Avances para Excel y Power BI, Ventas › Stock, entrega sin exigir calidad con aviso en el Tablero y tarjetas del Tablero por arranque; antes, cambio de producto del plan, sector Administrador con permisos de administrador, Gantt sin Mezanizado, Producción móvil en Operación, proveedores y trabajo de proveedores externos en la orden, correo a quien avisó la falla, historial del equipo, documentos con vencimiento, Mis órdenes de mantenimiento y acceso por sector).'),
   P('**Producción:** https://produccion.comofrasrl.com.ar · **Repositorio:** GitHub, rama `main`.'),
 );
 
@@ -459,7 +459,17 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   P('**Archivos:** `TableroProduccionController`, `resources/views/dashboard.blade.php`, `resources/views/tablero/etapas.blade.php`.'),
   B('**Planes por etapa:** al filtrar por una etapa de chasis aparece el botón *Avanzar por etapa: X*, que abre Avance por etapa ya filtrado.'),
   B('**Gantt por sector:** barras planificadas contra reales; las explicaciones se movieron debajo del gráfico. Desde el 30/12/2026 **no muestra el sector Mezanizado** (pedido de Producción): `TableroProduccionController` lo saca de `$sectoresGantt` con `array_diff(SectoresProduccion::CODIGOS, [\'MEZANIZADO\'])`. Sus avances se siguen cargando y aparecen en las tarjetas del Tablero, en Avance por etapa y en cada plan.'),
+  B('**Tarjetas por etapa (31/12/2026):** cada etapa lista sus planes ordenados por **arranque** (la primera `fecha_inicio` real de cualquier avance del plan o de sus unidades): primero los que empezaron, por fecha, con «desde dd/mm»; al final los que no empezaron, por número, con «sin empezar». Se muestran 4 y «y N más…». La etiqueta verde es «con venta / unidades» de ese plan en esa etapa (venta = asignación reservada o asignada de una venta no anulada). En el controlador, `$conteos[$nombre][$plan->id]` acumula `unidades`, `asignadas` y `reservadas`, y `$ordenarPlanes` arma el orden.'),
+  B('**Controles de calidad pendientes en unidades entregadas:** `<details class="alert alert-danger">` plegado arriba del Tablero. `$calidadPendienteEntregadas` toma las unidades con fila en `entregas_unidad` (no el historial importado), no canceladas, a las que les falta OK Calidad completada o algún control obligatorio aprobado / no aplica. Cada fila tiene el botón «Cargar calidad».'),
   B('**UE por etapa:** un bloque `<details>` plegado. Cada barra muestra qué plan o chasis aporta UE (`sumarUe()` guarda un `detalle` con claves `plan:id` o `unidad:id`).'),
+
+  H3('Entrega sin exigir calidad (regla provisoria)'),
+  ...PARAQUE('Mientras no esté definido quién carga los controles de calidad, el avance de los implementos no se puede frenar por eso. Se entrega con la producción completa y la venta confirmada, y el Tablero le avisa a Calidad qué le falta, para que en una auditoría esté todo completo.'),
+  P('**Archivos:** `EntregaUnidadController` (constante `EXIGE_CALIDAD = false`), `planificacion/entrega.blade.php`, `UnidadControlCalidadController::cerrarOkCalidad()`.'),
+  B('Con `EXIGE_CALIDAD` en `false`, `etapasPrevias()` no incluye OK Calidad y no se controlan los obligatorios de `CalidadDocumental`. Siguen exigidos: las etapas de producción anteriores completas y una venta **confirmada** con la unidad reservada o asignada.'),
+  B('La pantalla de entrega muestra un aviso azul «Calidad pendiente» y deja entregar.'),
+  B('Calidad puede cargar controles en una unidad **entregada** (solo se bloquean canceladas y planes anulados). Al quedar todos los obligatorios aprobados, `cerrarOkCalidad()` cierra OK Calidad sin cambiar el estado `entregada`.'),
+  OJO('Para volver a exigir la calidad antes de entregar alcanza con poner `EXIGE_CALIDAD = true`: vuelven las validaciones y desaparece el aviso azul.'),
 
   H2('5.5 Ventas'),
   ...PARAQUE('Ventas necesita ver qué unidades hay, de qué plan son y **cuándo estarán listas**, para comprometer fechas con los clientes sin preguntar a planta.'),
@@ -470,6 +480,14 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
         $u->estimacion_entrega['fecha'] ?? '9999-12-31',   // sin fecha → al final
         $u->planProducto?->plan?->numero ?? 0,             // luego por plan
         $u->chasis), SORT_NATURAL) as $unidad)`, 'ventas/index.blade.php — orden por entrega'),
+
+  H3('Stock disponible para la venta'),
+  ...PARAQUE('Ventas necesitaba la tabla dinámica «Stock_Planificado» del Excel dentro de la app: qué hay sin vender, de qué familia y producto, y en qué semana va a estar disponible.'),
+  P('**Archivos:** `VentaController::stock()`, ruta `ventas.stock` (`/ventas/stock`, declarada antes de `/ventas/{venta}`), vistas `ventas/stock.blade.php` y `ventas/stock-fila.blade.php`. Menú › Ventas › Stock.'),
+  B('**Disponible:** unidad no entregada ni cancelada, sin `cliente_id`, de un plan no anulado y sin asignación reservada o asignada de una venta que no esté anulada.'),
+  B('**Ubicación:** `EstimadorEntrega::calcular()` por unidad. Columna «Disponible ya» si es inmediata (OK Calidad y sin demoras), «Sin fecha» si no hay plazo, «Más adelante» si cae después del período, o su semana (`Y-m-semana`, con `PlanificacionSemanal::semana()`, igual que NUM.DE.SEMANA(;2) de Excel).'),
+  B('**Columnas:** `PlanificacionSemanal::agrupar()` arma meses y semanas del período; después se quitan las semanas sin unidades y los meses que quedan vacíos. Por semana o por mes se alterna en el navegador sin recargar.'),
+  B('**Filas:** familia › producto › plan, ordenadas en forma natural; el título de cada número lista los chasis.'),
 
   H2('5.6 Informe del plan y edición de fechas'),
   ...PARAQUE('Un informe **imprimible** (o guardable como PDF) con todo el plan: datos generales, cronograma planificado contra real con su desvío, resumen por unidad (entrega estimada, cliente, calidad) y el proceso detallado de cada chasis.'),
@@ -700,7 +718,7 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
     ['Precarga de planificación', 'Completar fechas planificadas de las etapas del plan a partir de los plazos', '`PrecargarPlanificacion`'],
     ['Terceros', 'Trabajos hechos fuera de planta por plan', '`EjecucionTerceros`'],
     ['QR del chasis', 'Cada chasis tiene un QR que abre Producción móvil con esa unidad', '`UnidadQrController::show` → `produccion.movil?unidad=id`'],
-    ['ABM', 'Productos, clientes, proveedores (ver 5.11), plazos de entrega, calendario no laboral', '`resources/views/abm`'],
+    ['ABM', 'Productos, clientes, proveedores (ver 5.11), plazos de entrega, calendario no laboral y exportaciones (ver 5.12)', '`resources/views/abm`, `resources/views/exportaciones`'],
   ], [2300, 3700, 3026]),
 
   H2('5.10 Acceso por sector y menú'),
@@ -710,8 +728,8 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
     ['Producción (Prod)', 'Tablero, Planes, Avance por etapa, Gantt por sector, y Producción móvil dentro de Operación (a mano del operario)'],
     ['Calidad (Cal)', 'Controles de calidad, Hallazgos de calidad (todos), Secciones por familia'],
     ['Mantenimiento (Mant)', 'Mis tareas, Panel de mantenimiento completo y ABM › Proveedores'],
-    ['Ventas (Ven)', 'Ventas'],
-    ['Administrador (Adm)', 'Todo, incluido ABM (Productos, Clientes, Proveedores, Plazos y calendario)'],
+    ['Ventas (Ven)', 'Ventas y Stock'],
+    ['Administrador (Adm)', 'Todo, incluido ABM (Productos, Clientes, Proveedores, Plazos y calendario, Exportaciones)'],
   ], [2800, 6226]),
   ...IMAGEN('acceso-sector', 1000, 560, 'Figura 17. Usuario del sector Mantenimiento: el menú muestra Operación y Mantenimiento; al abrir una dirección de otro sector ve «Sin acceso».', 520),
   P('**Cómo funciona:**'),
@@ -761,6 +779,19 @@ public static function completarConVigente(UnidadProduccion $unidad): array {
   B('**Ficha del proveedor:** lista los últimos 100 trabajos sin quitar, con la orden, el equipo y el tiempo fuera de planta. Es la base del futuro informe y de la evaluación del proveedor.'),
   ...IMAGEN('prov-trabajos', 1875, 1075, 'Figura 21. «Trabajos realizados en la planta» en la ficha del proveedor, armado con lo cargado en las órdenes (datos de prueba).', 520),
   OJO(['Instalación en el hosting: primero el paquete `proveedores` (tiene clases nuevas: lleva `autoload-composer.zip`) y después `mantenimiento-servicios-externos` (sin clases nuevas).', 'Próximos pasos ya definidos: evaluación de proveedores con fecha de próxima evaluación, informe del proveedor, catálogo de repuestos con «¿Lleva stock? Sí/No» y, más adelante, Abastecimiento (requerimiento → orden de compra → informe de recepción → stock, con el consumo desde la orden de trabajo y el costo tomado de la última orden de compra).']),
+  H2('5.12 Exportaciones para Excel y Power BI'),
+  ...PARAQUE('Las planillas de Excel (por ejemplo «Productividad desde Pintura») y los tableros de Power BI se armaban pegando datos a mano. Ahora toman los datos de la app con Power Query desde un link fijo y se actualizan con un clic.'),
+  P('**Decisión:** se exporta desde la app (CSV por URL) y no con vistas de MySQL. La base del hosting no acepta conexiones de afuera (habría que abrir «MySQL remoto», instalar conectores y un gateway para Power BI), los productos están en otra base (Cotizador) y la entrega estimada se calcula en PHP: una vista SQL tendría que duplicar esa lógica.'),
+  P('**Archivos:** `ExportacionController` (clase nueva: su paquete llevó `autoload-composer.zip`), migración `2026_12_31_130000_create_exportacion_accesos`, vista `exportaciones/index.blade.php`, rutas `exportaciones.*` (área administrador) y `exportar.unidades` / `exportar.avances` (sin login, con `throttle:30,1`).'),
+  TABLA(['Exportación', 'Contenido'], [
+    ['`/exportar/unidades.csv`', 'Una fila por chasis: plan, unidad, producto, familia, UE, venta (Vendida / Reservada / Sin venta / Sin dato), cliente, etapa actual, fecha planificada y real de fin de cada etapa activa, entrega estimada y fecha de entrega'],
+    ['`/exportar/avances.csv`', 'Una fila por chasis y etapa registrada: alcance (las etapas del plan se repiten en cada unidad), estado, inicio y fin planificados y reales, duración y atraso en días hábiles y la situación'],
+  ], [2600, 6426]),
+  B('**Formato:** CSV con BOM UTF-8, separador «;», coma decimal y fechas `AAAA-MM-DD` (configuración regional argentina de Excel). Power Query toma las columnas por nombre: agregar una etapa no rompe las consultas.'),
+  B('**Días hábiles en Avances:** `habilesAcumulados()` arma, una sola vez, un arreglo fecha → hábiles acumulados con `EstimadorEntrega::habil()` (mismo calendario no laboral que la entrega estimada); la diferencia entre dos fechas da los hábiles entre ellas. Situación «Anulada» (plan anulado o unidad cancelada) y «Sin registrar (entregada)» no cuentan atraso.'),
+  B('**Links de acceso:** Excel y Power BI no pueden iniciar sesión. Se genera una clave aleatoria de 48 caracteres; en `exportacion_accesos` se guarda solo su SHA-256 (`token_hash`), el nombre, quién la generó, usos y último uso. El link completo se muestra una vez. «Revocar» completa `revocado_at`. La misma clave sirve para todas las exportaciones.'),
+  B('**Autorización:** `autorizar()` deja pasar la sesión de un usuario del área administrador, o una clave vigente cuyo creador siga activo y siendo administrador. Sin clave: 401; clave inválida, revocada o de alguien que dejó de ser administrador: 403.'),
+  OJO(['Quien tenga el link baja los datos sin login: no compartirlo fuera de la empresa. Si se filtra, revocarlo y generar otro.', 'Falta la exportación de Planes (una fila por plan y producto: cantidad, vendidas, disponibles y fechas).']),
 );
 
 // ===== 6. Pruebas =====
@@ -790,12 +821,14 @@ test_editar_fechas_del_plan_corre_las_etapas_que_no_empezaron`),
     ['`FechasRealesUnidadTest`', 'Reglas de fechas del avance individual'],
     ['`CalidadCompletarRevisionTest`', 'Completar con revisión vigente conservando registros'],
     ['`CalidadCargaRapidaTest`, `HallazgosCalidadTest`', 'Autocontrol y hallazgos'],
-    ['`TableroPlanesPorEtapaTest`', 'Tablero y detalle de UE'],
+    ['`TableroPlanesPorEtapaTest`', 'Tablero, detalle de UE, planes por arranque con unidades con venta y Gantt sin Mezanizado'],
     ['`PlanificacionMultipleTest`, `PlanificacionSemanalTest`', 'Planificación'],
     ['`MantenimientoFase1Test`, `MantenimientoTest`', 'Mantenimiento: revisiones, control diario, celular (JSON), QR, avisos, corrección, alertas, permisos por sector, orden de trabajo completa (parada, repuestos, causa e informe), Mis tareas, Datos faltantes, Cronograma, Indicadores, Mis órdenes, historial del equipo, documentos con vencimiento y correo a quien avisó la falla'],
     ['`ProveedoresTest`', 'Proveedores: alta, edición, CUIT, baja solo sin documentos ni trabajos, seguro y ART con vencimiento, renovación, alerta en el panel, acceso por sector y trabajo de proveedores externos en la orden (validaciones, vuelta, quitar, informe, historial y ficha del proveedor)'],
     ['`ColorVentaTest`, `PiezasCatalogoTest`', 'Ventas y catálogo de piezas'],
     ['`AccesoPorSectorTest`', 'Áreas según el sector, rutas protegidas, menú, página Sin acceso, inicio según el sector y permisos de administrador por el sector Administrador'],
+    ['`StockVentaTest`', 'Ventas › Stock: exclusiones (reservadas, con cliente, entregadas, plan anulado), columnas ya / sin fecha / semana / más adelante, filtros y semanas vacías ocultas'],
+    ['`ExportacionUnidadesTest`', 'Exportaciones: contenido de Unidades y Avances (días hábiles, atraso, situación), links de acceso (sin login, inválido, revocado, creador que deja de ser administrador) y permisos'],
     ['`CambiarProductoPlanTest`', 'Cambio de producto del plan: registro con motivo y rechazos (con unidades, plan anulado, producto repetido o inactivo, sin motivo)'],
   ], [4000, 5026]),
   OJO('Hay **21 fallas conocidas y antiguas** en `Auth/*`, `ProfileTest` y `ExampleTest`: son las pruebas que trae Laravel de fábrica y fallan porque la tabla de usuarios exige `cuil` y porque `/` redirige al login. No indican un problema de la app. Además, 2 pruebas de `PlanificacionMultipleTest` necesitan el MySQL local prendido (la página «Sin acceso» consulta los sectores en Club Comofra): con MySQL apagado dan 500. Último resultado (30/12/2026, con MySQL apagado): 146 pruebas correctas, 21 fallas conocidas y esas 2.'),
@@ -863,6 +896,10 @@ const hist = [
   ['30/12/2026', 'El Gantt por sector deja de mostrar Mezanizado (`0597b4c`)'],
   ['30/12/2026', 'El sector Administrador da permisos de administrador; en el hosting se repuso `AvanceProduccionController`, pisado por error (`02a0bea`)'],
   ['30/12/2026', 'Cambiar el producto de un plan con motivo y registro (`a87bbd2`)'],
+  ['31/12/2026', 'Tarjetas del Tablero con los planes por arranque y unidades con venta (`85a3fca`)'],
+  ['31/12/2026', 'Entregar sin exigir calidad y aviso de calidad pendiente en el Tablero (`eec786d`)'],
+  ['31/12/2026', 'Ventas › Stock disponible para la venta, por semana o por mes (`d48e30a`)'],
+  ['31/12/2026', 'Exportaciones para Excel y Power BI: Unidades (`af73843`) y Avances (`278a06d`)'],
 ];
 c.push(
   H1('8. Historial de cambios'),
