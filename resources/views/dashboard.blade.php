@@ -128,13 +128,44 @@
                                     @php
                                         $seleccionada = ($filtros['etapa'] ?? '') === $nombre;
                                     @endphp
-                                    <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 {{ $seleccionada ? 'active' : '' }}"
-                                        @if ($seleccionada) aria-current="true" @endif
-                                        href="{{ route('dashboard', $seleccionada ? $filtrosTarjeta : $filtrosTarjeta + ['etapa' => $nombre]) }}#resultados-tablero">
-                                        {{ $nombre }}
-                                        <span
-                                            class="badge rounded-pill {{ $seleccionada ? 'bg-light text-dark' : 'bg-secondary' }}">{{ $tarjeta['cantidad'] }} {{ $tarjeta['cantidad'] === 1 ? 'plan' : 'planes' }}</span>
-                                    </a>
+                                    @php
+                                        $urlEtapa = route('dashboard', $seleccionada ? $filtrosTarjeta : $filtrosTarjeta + ['etapa' => $nombre]).'#resultados-tablero';
+                                        $planesTarjeta = collect($tarjeta['planes'] ?? []);
+                                    @endphp
+                                    <div class="list-group-item {{ $seleccionada ? 'active' : '' }}" @if ($seleccionada) aria-current="true" @endif>
+                                        <a class="d-flex justify-content-between align-items-center gap-2 text-decoration-none {{ $seleccionada ? 'text-white' : 'text-body' }}" href="{{ $urlEtapa }}">
+                                            {{ $nombre }}
+                                            <span class="badge rounded-pill {{ $seleccionada ? 'bg-light text-dark' : 'bg-secondary' }}">{{ $tarjeta['cantidad'] }} {{ $tarjeta['cantidad'] === 1 ? 'plan' : 'planes' }}</span>
+                                        </a>
+                                        {{-- Los planes de la etapa, por cuándo arrancó la producción (el más antiguo primero). --}}
+                                        <div class="small mt-1">
+                                            @foreach ($planesTarjeta->take(4) as $p)
+                                                @php
+                                                    $conVenta = $p['asignadas'] + $p['reservadas'];
+                                                    $detalleVenta = "$conVenta de {$p['unidades']} ".($p['unidades'] === 1 ? 'unidad' : 'unidades')." en esta etapa con venta · Asignadas: {$p['asignadas']} · Reservadas: {$p['reservadas']}";
+                                                @endphp
+                                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                                    <span>
+                                                        <a href="{{ route('planes.show', $p['id']) }}" @class(['link-light' => $seleccionada])>#{{ $p['numero'] }}</a>
+                                                        <span @class(['badge rounded-pill', 'text-bg-success' => $conVenta > 0, 'text-bg-light border text-muted' => $conVenta === 0]) title="{{ $detalleVenta }}">
+                                                            {{ $conVenta }}/{{ $p['unidades'] }}<span class="visually-hidden"> con venta</span>
+                                                        </span>
+                                                    </span>
+                                                    <span @class(['text-muted' => !$seleccionada])>
+                                                        @if ($p['desde'])
+                                                            @php $desde = \Carbon\Carbon::parse($p['desde']); @endphp
+                                                            desde {{ $desde->format($desde->year === now()->year ? 'd/m' : 'd/m/y') }}
+                                                        @else
+                                                            sin empezar
+                                                        @endif
+                                                    </span>
+                                                </div>
+                                            @endforeach
+                                            @if ($planesTarjeta->count() > 4)
+                                                <a href="{{ $urlEtapa }}" @class(['link-light' => $seleccionada, 'text-muted' => !$seleccionada])>y {{ $planesTarjeta->count() - 4 }} más…</a>
+                                            @endif
+                                        </div>
+                                    </div>
                                 @endforeach
                             </div>
                         </div>

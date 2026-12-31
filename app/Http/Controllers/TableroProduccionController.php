@@ -116,6 +116,10 @@ class TableroProduccionController extends Controller {
             $totales=['planes'=>$planesBuscados->count(),'unidades'=>0,'con_venta'=>0,'reservadas'=>0,'asignadas'=>0,'demoras'=>0,'sin_unidades'=>0];
             foreach($planesBuscados as $plan){
                 $unidades=collect();$ventas=['reservadas'=>0,'asignadas'=>0,'total'=>0];$estados=[];
+                // Cuándo arrancó la producción del plan: el primer inicio real de cualquier etapa, del plan o de sus chasis.
+                $arranque=$plan->avances->pluck('fecha_inicio')
+                    ->merge($plan->planProductos->flatMap(fn($l)=>$l->unidadesProduccion->flatMap(fn($u)=>$u->avances->pluck('fecha_inicio'))))
+                    ->filter()->map(fn($f)=>\Carbon\Carbon::parse($f)->toDateString())->min();
                 foreach($plan->planProductos as $linea){
                     $linea->setRelation('plan',$plan);
                     foreach($linea->unidadesProduccion as $unidad){
@@ -140,7 +144,10 @@ class TableroProduccionController extends Controller {
                             continue;
                         }
                         if ($plan->estado !== 'cancelado' && $unidad->estado !== 'cancelada') {
-                            $conteos[$nombre][$plan->id] = true;
+                            // Por plan y etapa: unidades en esa etapa y cuántas tienen venta (asignadas o reservadas).
+                            $conteos[$nombre][$plan->id] ??= ['id' => $plan->id, 'numero' => $plan->numero, 'desde' => $arranque, 'unidades' => 0, 'asignadas' => 0, 'reservadas' => 0];
+                            $conteos[$nombre][$plan->id]['unidades']++;
+                            if ($asignacion) $conteos[$nombre][$plan->id][$asignacion->estado === 'reservada' ? 'reservadas' : 'asignadas']++;
                         }
                         if ($etapaElegida && $nombre !== $etapaElegida) {
                             continue;
@@ -174,11 +181,14 @@ class TableroProduccionController extends Controller {
                     'terceros'=>$plan->estado === 'cancelado' ? collect() : $ejecucionesTerceros($plan),
                     'general'=>$general?->etapa?->nombre ?? 'Planificado','descripcion'=>$descripcion ?: 'Sin descripción ni productos']);
             }
+            // En cada tarjeta, los planes ordenados por cuándo arrancó la producción (el más antiguo primero);
+            // los que no arrancaron van al final, por número.
+            $ordenarPlanes=fn(array $planesEtapa)=>collect($planesEtapa)->sortBy(fn($p)=>[$p['desde']===null ? 1 : 0, $p['desde'] ?? '', (int) $p['numero']])->values()->all();
             $tarjetas=[];
             foreach($etapas as $etapa){
-                if(isset($conteos[$etapa->nombre])){$tarjetas[]=['nombre'=>$etapa->nombre,'cantidad'=>count($conteos[$etapa->nombre]),'orden'=>$etapa->orden];unset($conteos[$etapa->nombre]);}
+                if(isset($conteos[$etapa->nombre])){$tarjetas[]=['nombre'=>$etapa->nombre,'cantidad'=>count($conteos[$etapa->nombre]),'orden'=>$etapa->orden,'planes'=>$ordenarPlanes($conteos[$etapa->nombre])];unset($conteos[$etapa->nombre]);}
             }
-            foreach($conteos as $nombre=>$planesEtapa)$tarjetas[]=['nombre'=>$nombre,'cantidad'=>count($planesEtapa),'orden'=>99];
+            foreach($conteos as $nombre=>$planesEtapa)$tarjetas[]=['nombre'=>$nombre,'cantidad'=>count($planesEtapa),'orden'=>99,'planes'=>$ordenarPlanes($planesEtapa)];
             $planesVisibles = $planesBuscados->filter(fn ($plan) => $plan->tablero['unidades'] > 0
                 || (!$filtraUnidades && ($numeroPlan || $plan->planProductos->every(fn ($linea) => $linea->unidadesProduccion->isEmpty()))));
             $pagina=max(1,$r->integer('page',1));

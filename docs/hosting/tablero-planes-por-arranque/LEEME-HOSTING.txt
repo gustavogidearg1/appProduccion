@@ -1,0 +1,34 @@
+﻿TABLERO: las tarjetas muestran los números de plan y cuántas unidades tienen venta
+=================================================================================
+
+Qué cambia
+- En cada etapa de las tarjetas del Tablero, debajo del nombre, se listan
+  los planes con la fecha en que arrancó su producción ("desde 26/11").
+- Orden: primero el que arrancó antes. Los que todavía no arrancaron dicen
+  "sin empezar" y van al final, por número.
+- "Arrancó" = el primer inicio real de cualquier etapa del plan o de sus
+  chasis.
+- Al lado de cada número, una etiqueta "3/5": de las 5 unidades del plan
+  que están en esa etapa, 3 tienen venta (asignadas o reservadas). Verde si
+  hay alguna con venta, gris si ninguna. Pasando el mouse se ve el detalle
+  de asignadas y reservadas.
+- Se muestran hasta 4 planes por etapa; si hay más, "y N más…" abre el
+  detalle de esa etapa (igual que tocar el nombre de la etapa).
+- Cada número abre su plan.
+
+No hay SQL. No hace falta autoload.
+
+Instalación (cPanel › Administrador de archivos)
+1. Subí archivos-codigo.zip a la carpeta raíz de la aplicación (donde está
+   la carpeta "app") y extraelo TAL CUAL, aceptando reemplazar, sin
+   renombrar ni mover archivos. Reemplaza 2 archivos:
+     app/Http/Controllers/TableroProduccionController.php
+     resources/views/dashboard.blade.php
+2. Si no cambia, borrá los archivos de storage/framework/views
+   (no la carpeta).
+
+Prueba
+- Abrí https://produccion.comofrasrl.com.ar/dashboard: en Lanzado tienen
+  que aparecer los números de plan con su fecha (el más antiguo arriba) y
+  la etiqueta de unidades con venta.
+- Abrí el Gantt por sector: tiene que seguir cargando (mismo controlador).

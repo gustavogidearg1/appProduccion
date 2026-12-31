@@ -79,6 +79,23 @@ class TableroPlanesPorEtapaTest extends TestCase
         $this->assertSame(1,collect($r['tarjetas'])->firstWhere('nombre','Mezanizado')['cantidad']);
     }
 
+    public function test_las_tarjetas_listan_los_planes_por_cuando_arranco_la_produccion(): void
+    {
+        $a=$this->plan(1005,1); $b=$this->plan(1013,1); $c=$this->plan(1020,1);
+        DB::table('avances_produccion')->where('plan_produccion_id',$a)->update(['fecha_inicio'=>'2026-12-10']);
+        DB::table('avances_produccion')->where('plan_produccion_id',$b)->update(['fecha_inicio'=>'2026-12-02']);
+        DB::table('avances_produccion')->where('plan_produccion_id',$c)->update(['fecha_inicio'=>null]);
+        // Un chasis que arrancó antes que su plan adelanta el arranque del plan 1005.
+        $unidad=DB::table('unidades_produccion')->where('chasis','1005-0')->value('id');
+        DB::table('avances_produccion')->insert(['unidad_produccion_id'=>$unidad,'etapa_id'=>3,'estado'=>'pendiente','fecha_inicio'=>'2026-11-28']);
+        $tarjeta=collect($this->tablero()['tarjetas'])->firstWhere('cantidad',3);
+        $this->assertSame([1005,1013,1020],array_map(fn($p)=>(int)$p['numero'],$tarjeta['planes']));
+        $this->assertSame(['2026-11-28','2026-12-02',null],array_column($tarjeta['planes'],'desde'));
+        // Cada plan trae sus unidades en esa etapa y cuántas tienen venta (acá ninguna).
+        $this->assertSame([1,1,1],array_column($tarjeta['planes'],'unidades'));
+        $this->assertSame([0,0,0],array_map(fn($p)=>$p['asignadas']+$p['reservadas'],$tarjeta['planes']));
+    }
+
     public function test_cinco_chasis_cuentan_un_plan_y_el_detalle_conserva_las_cinco_unidades(): void
     {
         $id=$this->plan(1006,5);
