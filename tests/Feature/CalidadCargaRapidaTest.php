@@ -279,16 +279,20 @@ class CalidadCargaRapidaTest extends TestCase
         $this->assertSame('completada',$this->avanceOk()->estado);
         $this->assertSame(0,AvanceProduccion::where('unidad_produccion_id',1)->where('etapa_id',1)->count());
     }
-    public function test_no_cierra_ok_sin_controles_obligatorios_o_con_control_de_entrega(): void
+    public function test_no_cierra_ok_sin_controles_obligatorios_y_lo_cierra_despues_de_la_entrega(): void
     {
         $this->prepararCierreCalidad();
         foreach(UnidadControlCalidad::all() as $r){$def=json_decode($r->definicion,true);$def['obligatorio']=false;$r->update(['definicion'=>json_encode($def)]);}
         $this->enviar([1])->assertSessionHasNoErrors();
         $this->assertNull($this->avanceOk());
         $r=UnidadControlCalidad::find(1);$def=json_decode($r->definicion,true);$def['obligatorio']=true;$r->update(['definicion'=>json_encode($def)]);
+        // Entregada sin exigir calidad (EntregaUnidadController::EXIGE_CALIDAD): la calidad se completa después.
         DB::table('entregas_unidad')->insert(['unidad_produccion_id'=>1]);
+        $estadoAntes=DB::table('unidades_produccion')->where('id',1)->value('estado');
         $this->put(route('planes.productos.unidades.calidad.update',[1,1,1]),['version'=>$this->version(),'controles'=>[1=>['resultado'=>'aprobado','fecha_control'=>'2026-11-01','operario'=>'Legajo 123']]])->assertSessionHasNoErrors();
-        $this->assertNull($this->avanceOk());
+        $this->assertSame('completada',$this->avanceOk()?->estado);
+        // La unidad entregada no vuelve a "terminada".
+        $this->assertSame($estadoAntes,DB::table('unidades_produccion')->where('id',1)->value('estado'));
     }
 
 }

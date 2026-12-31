@@ -221,6 +221,37 @@
                 </div>
             </details>
         @endif
+        @if (($calidadPendienteEntregadas ?? collect())->isNotEmpty())
+            <details class="alert alert-danger">
+                <summary class="fw-semibold">
+                    Controles de calidad pendientes en unidades entregadas · {{ $calidadPendienteEntregadas->count() }} · Ver detalle
+                </summary>
+                <p class="small mt-2">Unidades ya entregadas a las que les falta completar la calidad (OK Calidad o controles obligatorios). Para una auditoría tienen que quedar completas: tocá «Cargar calidad».</p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Plan</th><th>Chasis</th><th>Producto</th><th>Entregada el</th><th>Falta</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach ($calidadPendienteEntregadas as $fila)
+                                @php $u = $fila['unidad']; $linea = $u->planProducto; $planFila = $linea?->plan; @endphp
+                                <tr>
+                                    <td>#{{ $planFila?->numero }}</td>
+                                    <td>{{ $u->chasis ?: 'Unidad ' . $u->numero_unidad }}</td>
+                                    <td>{{ $linea?->producto?->nombre ?? '—' }}</td>
+                                    <td>{{ \Carbon\Carbon::parse($fila['entrega'])->format('d/m/Y') }}</td>
+                                    <td>
+                                        @if ($fila['sin_controles']) Sin controles cargados
+                                        @elseif ($fila['faltan'] > 0) {{ $fila['faltan'] }} {{ $fila['faltan'] === 1 ? 'control obligatorio' : 'controles obligatorios' }}
+                                        @else OK Calidad sin cerrar
+                                        @endif
+                                    </td>
+                                    <td>@if ($planFila && $linea)<a href="{{ route('planes.productos.unidades.calidad', [$planFila, $linea, $u]) }}">Cargar calidad</a>@endif</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        @endif
         @if ($entregasEnRiesgo->isNotEmpty())
             <details class="alert alert-danger">
                 <summary class="fw-semibold">

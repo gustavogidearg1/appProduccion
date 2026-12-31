@@ -319,7 +319,23 @@ class TableroProduccionController extends Controller {
             }
         }
         $resumenUe = $resumenUe->sortBy('orden');
-        return view('dashboard',compact('planes','filtros','clientes','productos','totales','tarjetas','unidadesVencidas','entregasEnRiesgo','mesUe','resumenUe','dias','meses','gantt','ancho','hoyX','hoy','ganttEtapas','sectoresGantt'));
+        // Unidades entregadas con control de salida a las que les falta la calidad (OK Calidad sin completar o
+        // controles obligatorios sin aprobar): avisa a Calidad qué tiene que completar antes de una auditoría.
+        $calidadPendienteEntregadas = collect();
+        if (\Illuminate\Support\Facades\Schema::hasTable('entregas_unidad')) {
+            $entregas = \Illuminate\Support\Facades\DB::table('entregas_unidad')->pluck('fecha', 'unidad_produccion_id');
+            if ($entregas->isNotEmpty()) {
+                $calidadPendienteEntregadas = \App\Models\UnidadProduccion::query()->whereIn('id', $entregas->keys())->where('estado', '!=', 'cancelada')
+                    ->with(['planProducto.plan', 'planProducto.producto', 'avances.etapa', 'controlesCalidad.control'])->get()
+                    ->map(function ($u) use ($entregas) {
+                        $faltan = $u->controlesCalidad->filter(fn ($r) => !empty(\App\Services\CalidadDocumental::definicion($r)['obligatorio'])
+                            && !in_array($r->resultado, ['aprobado', 'no_aplica'], true))->count();
+                        $ok = $u->avances->contains(fn ($a) => $a->etapa?->codigo === 'OK_CALIDAD' && $a->estado === 'completada');
+                        return ($ok && $faltan === 0) ? null : ['unidad' => $u, 'entrega' => $entregas[$u->id], 'faltan' => $faltan, 'sin_controles' => $u->controlesCalidad->isEmpty()];
+                    })->filter()->sortBy(fn ($f) => $f['entrega'])->values();
+            }
+        }
+        return view('dashboard',compact('calidadPendienteEntregadas','planes','filtros','clientes','productos','totales','tarjetas','unidadesVencidas','entregasEnRiesgo','mesUe','resumenUe','dias','meses','gantt','ancho','hoyX','hoy','ganttEtapas','sectoresGantt'));
     }
 
     private function sumarUe($resumen, $pesos, string $mes, $avance, int $producto, float $cantidad, string $clave, string $origen): void

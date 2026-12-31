@@ -28,7 +28,8 @@
 </form></div></div>
 @else
 @if ($pendientes->isNotEmpty())<div class="alert alert-warning">Etapas pendientes: {{ $pendientes->pluck('nombre')->join(', ') }}. Deben completarse antes de entregar.</div>@endif
-<p class="text-muted">La entrega requiere venta confirmada y etapas anteriores completas. Las observaciones de calidad quedan registradas y no bloquean la salida una vez completados los controles.</p>
+@if ($calidadPendiente ?? false)<div class="alert alert-info">Calidad pendiente: todavía no está completo <strong>OK Calidad</strong>. Se puede entregar igual; el chasis queda en el aviso «Controles de calidad pendientes» del Tablero hasta que Calidad complete sus controles.</div>@endif
+<p class="text-muted">La entrega requiere venta confirmada y las etapas de producción anteriores completas.@if (\App\Http\Controllers\EntregaUnidadController::EXIGE_CALIDAD) También OK Calidad y los controles obligatorios.@else Por ahora no exige la calidad completa: Calidad la puede cargar después de la entrega.@endif</p>
 <form method="POST" enctype="multipart/form-data" action="{{ route('entregas.guardar',$unidad) }}" class="card"><div class="card-body">@csrf
 <div class="row g-3"><div class="col-md-6"><label class="form-label">Fecha de entrega</label><input name="fecha" type="date" value="{{ old('fecha',now(\App\Services\EstimadorEntrega::ZONA)->toDateString()) }}" class="form-control" required></div>
 <div class="col-md-6"><label class="form-label">Recibido por</label><input name="recibido_por" class="form-control" value="{{ old('recibido_por') }}" maxlength="255" required></div>

@@ -1,0 +1,46 @@
+﻿ENTREGA SIN EXIGIR CALIDAD + aviso de calidad pendiente en el Tablero
+=====================================================================
+
+Qué cambia
+1) Control de entrega (/unidades/{id}/entrega)
+   - Ya NO frena por calidad: se puede entregar aunque falten OK Calidad o
+     los controles de calidad.
+   - SÍ sigue frenando si falta alguna etapa de producción de la unidad
+     (por ejemplo Terminado), si no hay venta confirmada o reserva vigente.
+   - Si falta la calidad, la pantalla lo avisa (no bloquea).
+2) Calidad se puede cargar después de la entrega
+   - En un chasis entregado, el botón "Calidad" deja guardar los controles.
+   - Al completar los obligatorios se cierra OK Calidad; la unidad sigue
+     como entregada.
+3) Tablero: aviso rojo plegado "Controles de calidad pendientes en unidades
+   entregadas · N · Ver detalle"
+   - Solo unidades con fecha de entrega cargada (control de salida). Las
+     unidades viejas marcadas como entregadas sin control de salida no
+     aparecen.
+   - Muestra plan, chasis, producto, fecha de entrega, qué falta y el
+     enlace "Cargar calidad".
+
+Para volver a exigir la calidad al entregar: en
+app/Http/Controllers/EntregaUnidadController.php cambiar
+EXIGE_CALIDAD = false por true (pedirlo al desarrollador).
+
+No hay SQL. No hace falta autoload.
+
+Instalación (cPanel › Administrador de archivos)
+1. Subí archivos-codigo.zip a la carpeta raíz de la aplicación (donde está
+   la carpeta "app") y extraelo TAL CUAL, aceptando reemplazar, sin
+   renombrar ni mover archivos. Reemplaza 5 archivos:
+     app/Http/Controllers/EntregaUnidadController.php
+     app/Http/Controllers/UnidadControlCalidadController.php
+     app/Http/Controllers/TableroProduccionController.php
+     resources/views/planificacion/entrega.blade.php
+     resources/views/dashboard.blade.php
+2. Si no cambia, borrá los archivos de storage/framework/views
+   (no la carpeta).
+
+Prueba
+- Chasis 20537: completá Terminado en sus avances; después en Entrega
+  tiene que dejar confirmar aunque falte OK Calidad.
+- En el Tablero tiene que aparecer el aviso rojo con ese chasis.
+- "Cargar calidad" abre sus controles y deja guardarlos.
+- El Gantt por sector tiene que seguir cargando.

@@ -23,7 +23,8 @@ class UnidadControlCalidadController extends Controller {
   return view('produccion.planes.calidad.unidad',compact('plan','planProducto','unidad','controles','revision','vigente','version','historial','otrosChasis','seccionInicial'));
  }
  public function update(Request $q,PlanProduccion $plan,PlanProducto $planProducto,UnidadProduccion $unidad){
-  $this->validarRelaciones($plan,$planProducto,$unidad);abort_if($plan->estado==='cancelado' || in_array($unidad->estado,['entregada','cancelada']),422,'El plan o la unidad está cerrado.');
+  // Una unidad entregada todavía puede completar su calidad (entrega sin exigir calidad, ver EntregaUnidadController::EXIGE_CALIDAD).
+  $this->validarRelaciones($plan,$planProducto,$unidad);abort_if($plan->estado==='cancelado' || $unidad->estado==='cancelada',422,'El plan o la unidad está cerrado.');
   if ($q->input('modo') === 'rapido') {
    $rapido = $q->validate([
     'rapido_seccion'=>['nullable','string','max:255'],
@@ -64,7 +65,7 @@ class UnidadControlCalidadController extends Controller {
   try{DB::transaction(function()use($q,$d,$unidad,$planProducto,$plan,&$paths,&$okCalidadCerrada,&$replicados){
    $planActual=PlanProduccion::whereKey($plan->id)->lockForUpdate()->firstOrFail();
    $u=UnidadProduccion::whereKey($unidad->id)->lockForUpdate()->firstOrFail();
-   abort_if($planActual->estado==='cancelado' || in_array($u->estado,['entregada','cancelada']),422,'El plan o la unidad esta cerrado.');
+   abort_if($planActual->estado==='cancelado' || $u->estado==='cancelada',422,'El plan o la unidad esta cerrado.');
    $rows=$u->controlesCalidad()->with('control')->lockForUpdate()->get();
    if(!hash_equals($this->version($rows),$d['version']))throw ValidationException::withMessages(['version'=>'Los controles cambiaron. Recargá antes de guardar.']);
    foreach($d['controles'] as $id=>$input){$r=$rows->firstWhere('id',(int)$id);abort_unless($r,422);$def=C::definicion($r);$estado=$input['resultado'];
@@ -137,15 +138,16 @@ class UnidadControlCalidadController extends Controller {
   return $this->cerrarOkCalidad($unidad);
  }
  private function cerrarOkCalidad(UnidadProduccion $unidad): bool {
-  if(in_array($unidad->estado,['entregada','cancelada'],true)
-    || DB::table('entregas_unidad')->where('unidad_produccion_id',$unidad->id)->exists())return false;
+  // También cierra OK Calidad de una unidad ya entregada (calidad cargada después de la entrega); no le cambia el estado.
+  if($unidad->estado==='cancelada')return false;
+  $entregada=$unidad->estado==='entregada' || DB::table('entregas_unidad')->where('unidad_produccion_id',$unidad->id)->exists();
   $etapa=EtapaProduccion::where('codigo','OK_CALIDAD')->where('alcance','unidad')->where('activo',true)->first();
   if(!$etapa)return false;
   $registrados=$unidad->avances()->with('etapa')->lockForUpdate()->get();
   $coincidentes=$registrados->where('etapa_id',$etapa->id);
   if($coincidentes->count()>1)return false;
   $avance=$coincidentes->first();
-  if($avance?->estado==='completada' || $registrados->contains(fn($a)=>$a->etapa?->codigo==='ENTREGADO' && $a->estado==='completada'))return false;
+  if($avance?->estado==='completada')return false;
   $obligatorios=$unidad->controlesCalidad()->with('control')->get()->filter(fn($r)=>!empty(C::definicion($r)['obligatorio']));
   if($obligatorios->isEmpty() || $obligatorios->contains(fn($r)=>!in_array($r->resultado,['aprobado','no_aplica'],true)))return false;
   $plan=$unidad->planProducto->plan;
@@ -167,7 +169,7 @@ class UnidadControlCalidadController extends Controller {
   $avance ??= new AvanceProduccion(['unidad_produccion_id'=>$unidad->id,'etapa_id'=>$etapa->id]);
   $avance->fill(['estado'=>'completada','fecha_inicio'=>$avance->fecha_inicio ?? $fin,'fecha_fin'=>$fin,
     'iniciado_por'=>$avance->iniciado_por ?? $local,'finalizado_por'=>$local])->save();
-  $unidad->update(['estado'=>'terminada']);
+  if(!$entregada)$unidad->update(['estado'=>'terminada']);
   DB::table('avances_correcciones')->insert(['unidad_produccion_id'=>$unidad->id,'etapa_id'=>$etapa->id,
     'motivo'=>'Cierre de OK Calidad al completar los controles obligatorios y las etapas anteriores',
     'responsable'=>auth()->user()?->name ?? 'Usuario autenticado','usuario_id'=>$usuario,

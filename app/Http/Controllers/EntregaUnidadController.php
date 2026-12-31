@@ -12,16 +12,33 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class EntregaUnidadController extends Controller {
+    /**
+     * Si la entrega exige la calidad completa (OK Calidad y controles obligatorios).
+     * En false (desde el 31/12/2026, pedido de Producción mientras se define quién carga la calidad):
+     * se entrega con las etapas de producción completas y la calidad pendiente queda avisada en el Tablero.
+     */
+    public const EXIGE_CALIDAD = false;
+
+    /** Etapas de la unidad que deben estar completas antes de entregar. */
+    private function etapasPrevias(int $ordenEntrega) {
+        return EtapaProduccion::where('activo',true)->where('alcance','unidad')->where('orden','<',$ordenEntrega)
+            ->when(!self::EXIGE_CALIDAD, fn ($q) => $q->where('codigo','!=','OK_CALIDAD'));
+    }
+
     public function index(UnidadProduccion $unidad) {
         $unidad->load(['planProducto.plan','planProducto.producto','avances.etapa']);
         $entrega=DB::table('entregas_unidad')->where('unidad_produccion_id',$unidad->id)->first();
         $fotos=$entrega ? DB::table('entrega_fotos')->where('entrega_id',$entrega->id)->get() : collect();
         $asignacion=$unidad->asignaciones()->whereIn('estado',['reservada','asignada'])->whereHas('detalle.venta',fn($q)=>$q->where('estado','!=','anulada'))->with('detalle.venta.cliente')->latest('id')->first();
-        $pendientes=EtapaProduccion::where('activo',true)->where('alcance','unidad')->where('codigo','!=','ENTREGADO')
-            ->whereNotIn('id',\App\Services\AvancesUnidad::efectivos($unidad)->where('estado','completada')->pluck('etapa_id'))->orderBy('orden')->get();
+        $efectivos=\App\Services\AvancesUnidad::efectivos($unidad);
+        $ordenEntrega=(int) (EtapaProduccion::where('codigo','ENTREGADO')->where('alcance','unidad')->value('orden') ?? PHP_INT_MAX);
+        $pendientes=$this->etapasPrevias($ordenEntrega)
+            ->whereNotIn('id',$efectivos->where('estado','completada')->pluck('etapa_id'))->orderBy('orden')->get();
+        // Calidad que falta: no frena la entrega (EXIGE_CALIDAD en false), pero se avisa.
+        $calidadPendiente=!self::EXIGE_CALIDAD && !$efectivos->contains(fn($a)=>$a->etapa?->codigo==='OK_CALIDAD' && $a->estado==='completada');
         $avanceEntrega = $unidad->avances->first(fn ($a) => $a->etapa?->codigo === 'ENTREGADO');
         $entregaAnterior = !$entrega && ($unidad->estado === 'entregada' || $avanceEntrega?->estado === 'completada');
-        return view('planificacion.entrega',compact('unidad','entrega','fotos','asignacion','pendientes','avanceEntrega','entregaAnterior'));
+        return view('planificacion.entrega',compact('unidad','entrega','fotos','asignacion','pendientes','avanceEntrega','entregaAnterior','calidadPendiente'));
     }
     public function corregirAnterior(Request $r, UnidadProduccion $unidad) {
         $datos = $r->validate([
@@ -90,10 +107,12 @@ class EntregaUnidadController extends Controller {
                 if($unidad->estado==='entregada' || $unidad->estado==='cancelada' || DB::table('entregas_unidad')->where('unidad_produccion_id',$unidad->id)->exists())
                     throw ValidationException::withMessages(['entrega'=>'La unidad ya fue entregada o está cancelada.']);
                 $etapa=EtapaProduccion::where('codigo','ENTREGADO')->where('activo',true)->where('alcance','unidad')->firstOrFail();
-                $pendientes=EtapaProduccion::where('activo',true)->where('alcance','unidad')->where('orden','<',$etapa->orden)
+                $pendientes=$this->etapasPrevias($etapa->orden)
                     ->whereNotIn('id',\App\Services\AvancesUnidad::efectivos($unidad, $unidad->avances()->with('etapa')->get())->where('estado','completada')->pluck('etapa_id'))->exists();
-                if($pendientes) throw ValidationException::withMessages(['entrega'=>'Completá las etapas anteriores, incluido OK Calidad, antes de confirmar la entrega.']);
-                if(\App\Services\CalidadDocumental::pendientes($unidad)->isNotEmpty())throw ValidationException::withMessages(['entrega'=>'Hay controles obligatorios pendientes u observados. Revisá Calidad antes de entregar.']);
+                if($pendientes) throw ValidationException::withMessages(['entrega'=>self::EXIGE_CALIDAD
+                    ? 'Completá las etapas anteriores, incluido OK Calidad, antes de confirmar la entrega.'
+                    : 'Completá las etapas de producción anteriores antes de confirmar la entrega.']);
+                if(self::EXIGE_CALIDAD && \App\Services\CalidadDocumental::pendientes($unidad)->isNotEmpty())throw ValidationException::withMessages(['entrega'=>'Hay controles obligatorios pendientes u observados. Revisá Calidad antes de entregar.']);
                 $asignacion=$unidad->asignaciones()->whereIn('estado',['reservada','asignada'])->latest('id')->first();
                 if(!$asignacion) throw ValidationException::withMessages(['entrega'=>'La unidad no tiene una venta asignada.']);
                 $venta=Venta::whereKey($asignacion->detalle->venta_id)->lockForUpdate()->firstOrFail();
