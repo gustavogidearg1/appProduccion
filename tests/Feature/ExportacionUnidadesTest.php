@@ -110,7 +110,9 @@ class ExportacionUnidadesTest extends TestCase
         $this->get(route('exportaciones.index'))->assertStatus(403);
 
         $this->actingAs(User::findOrFail(14))->post(route('exportaciones.accesos.crear'), ['nombre' => 'Excel Productividad'])->assertRedirect(route('exportaciones.index'));
-        $link = session('link_nuevo');
+        $links = session('links_nuevos');
+        $link = $links['Unidades'];
+        $this->assertSame(['Unidades', 'Avances'], array_keys($links));
         $acceso = DB::table('exportacion_accesos')->first();
         $this->assertSame(64, strlen($acceso->token_hash));
         $this->assertStringNotContainsString($acceso->token_hash, $link); // se guarda solo el hash
@@ -118,7 +120,8 @@ class ExportacionUnidadesTest extends TestCase
 
         auth()->logout();
         $this->get($link)->assertOk();
-        $this->assertSame(1, (int) DB::table('exportacion_accesos')->value('usos'));
+        $this->get($links['Avances'])->assertOk(); // la misma clave sirve para las dos
+        $this->assertSame(2, (int) DB::table('exportacion_accesos')->value('usos'));
 
         // Si quien lo generó deja de ser administrador, el link deja de servir.
         DB::connection('club_comofra')->table('sector_user')->where('user_id', 14)->update(['active' => 0]);
@@ -129,5 +132,36 @@ class ExportacionUnidadesTest extends TestCase
         $this->assertNotNull(DB::table('exportacion_accesos')->value('revocado_at'));
         auth()->logout();
         $this->get($link)->assertStatus(403);
+    }
+
+    public function test_avances_una_fila_por_chasis_y_etapa_con_atraso_en_dias_habiles(): void
+    {
+        \Carbon\Carbon::setTestNow('2026-12-31 12:00:00');
+        $filas = $this->filas($this->actingAs(User::findOrFail(14))->get(route('exportar.avances'))->assertOk()->getContent());
+        $this->assertSame([['20451', 'Corte'], ['20451', 'Pintura'], ['20476', 'Corte'], ['20476', 'Pintura'], ['18039', 'Corte'], ['18039', 'Entregado']],
+            array_map(fn ($f) => [$f['Chasis'], $f['Etapa']], $filas));
+        $clave = fn ($chasis, $etapa) => collect($filas)->first(fn ($f) => $f['Chasis'] === $chasis && $f['Etapa'] === $etapa);
+
+        // Corte (del plan): planificado lunes 09/11, terminó martes 10/11 → 1 día hábil de atraso; duró 5 hábiles (03/11 → 10/11).
+        $corte = $clave('20451', 'Corte');
+        $this->assertSame(['Plan', 'Completada', '2026-11-09', '2026-11-03', '2026-11-10', '2026-11', '5', '1', 'Terminada con atraso', 'Vendida', '1,08'],
+            [$corte['Alcance'], $corte['Estado etapa'], $corte['Fin plan'], $corte['Inicio real'], $corte['Fin real'], $corte['Mes fin real'],
+                $corte['Duración (días hábiles)'], $corte['Atraso (días hábiles)'], $corte['Situación'], $corte['Venta'], $corte['UE']]);
+        // Pintura terminó el miércoles 02/12 y estaba planificada para el viernes 04/12 → 2 hábiles antes.
+        $pintura = $clave('20451', 'Pintura');
+        $this->assertSame(['Unidad', '-2', 'Terminada antes', '1'], [$pintura['Alcance'], $pintura['Atraso (días hábiles)'], $pintura['Situación'], $pintura['Duración (días hábiles)']]);
+        $enProceso = $clave('20476', 'Pintura');
+        $this->assertSame(['En proceso', '', '', 'En plazo'], [$enProceso['Estado etapa'], $enProceso['Fin real'], $enProceso['Atraso (días hábiles)'], $enProceso['Situación']]);
+        $this->assertSame('Sin plan', $clave('18039', 'Entregado')['Situación']);
+
+        // Sin terminar y con el plan vencido: atraso hasta hoy (05/01 → jueves 07/01 = 2 hábiles).
+        \Carbon\Carbon::setTestNow('2027-01-07 12:00:00');
+        $enProceso = collect($this->filas($this->get(route('exportar.avances'))->getContent()))->first(fn ($f) => $f['Chasis'] === '20476' && $f['Etapa'] === 'Pintura');
+        $this->assertSame(['2', 'Vencida'], [$enProceso['Atraso (días hábiles)'], $enProceso['Situación']]);
+        // Si la unidad se cancela, lo que quedó sin terminar no es atraso.
+        DB::table('unidades_produccion')->where('id', 2)->update(['estado' => 'cancelada']);
+        $enProceso = collect($this->filas($this->get(route('exportar.avances'))->getContent()))->first(fn ($f) => $f['Chasis'] === '20476' && $f['Etapa'] === 'Pintura');
+        $this->assertSame(['', 'Anulada'], [$enProceso['Atraso (días hábiles)'], $enProceso['Situación']]);
+        \Carbon\Carbon::setTestNow();
     }
 }

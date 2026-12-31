@@ -6,14 +6,17 @@
     <p class="text-muted">Datos de la app en un link fijo, para traerlos con Power Query (Excel) o Power BI y actualizarlos con un clic. Se calculan en el momento: siempre traen lo último cargado.</p>
 
     @if (session('ok'))<div class="alert alert-success">{{ session('ok') }}</div>@endif
-    @if (session('link_nuevo'))
+    @if (session('links_nuevos'))
         <div class="alert alert-warning">
-            <label class="form-label fw-semibold" for="link-nuevo">Link nuevo (solo se muestra esta vez)</label>
-            <div class="input-group">
-                <input class="form-control font-monospace" id="link-nuevo" value="{{ session('link_nuevo') }}" readonly>
-                <button type="button" class="btn btn-dark" data-copiar="#link-nuevo"><i class="bi bi-clipboard"></i> Copiar</button>
-            </div>
-            <small class="d-block mt-1">Quien tenga este link puede bajar los datos sin entrar a la app: no lo compartas fuera de la empresa. Si se pierde o se filtra, revocalo y generá otro.</small>
+            <p class="fw-semibold mb-2">Links nuevos (solo se muestran esta vez). La clave es la misma: si lo revocás, dejan de andar los dos.</p>
+            @foreach (session('links_nuevos') as $nombre => $link)
+                <label class="form-label small mb-1" for="link-{{ $loop->index }}">{{ $nombre }}</label>
+                <div class="input-group mb-2">
+                    <input class="form-control font-monospace" id="link-{{ $loop->index }}" value="{{ $link }}" readonly>
+                    <button type="button" class="btn btn-dark" data-copiar="#link-{{ $loop->index }}"><i class="bi bi-clipboard"></i> Copiar</button>
+                </div>
+            @endforeach
+            <small class="d-block">Quien tenga estos links puede bajar los datos sin entrar a la app: no los compartas fuera de la empresa. Si se pierden o se filtran, revocalos y generá otros.</small>
         </div>
     @endif
 
@@ -36,12 +39,30 @@
         </div>
     </div>
 
+    <div class="card mb-4">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong class="me-auto"><i class="bi bi-list-columns-reverse"></i> Avances</strong>
+            <a class="btn btn-sm btn-primary" href="{{ route('exportar.avances') }}"><i class="bi bi-download"></i> Descargar CSV</a>
+        </div>
+        <div class="card-body">
+            <p class="mb-2">Una fila por chasis y etapa registrada (formato largo, cómodo para tablas dinámicas y Power BI):</p>
+            <ul class="mb-2">
+                <li>Plan, chasis, producto, familia, UE y venta, para filtrar.</li>
+                <li><strong>Etapa</strong>, su orden, <strong>Alcance</strong> (Plan o Unidad) y estado: Pendiente, En proceso o Completada.</li>
+                <li>Inicio y fin <strong>planificados</strong>, inicio y fin <strong>reales</strong>, y el mes del fin real.</li>
+                <li><strong>Duración</strong> y <strong>atraso</strong> en días hábiles (sin fines de semana ni días no laborables de Plazos y calendario), y la <strong>situación</strong>: A tiempo, Terminada con atraso, Terminada antes, Vencida (sin terminar y con el plan vencido), En plazo, Sin plan, Anulada (plan anulado o unidad cancelada) o Sin registrar (unidad entregada sin esa etapa cargada).</li>
+                <li>Modalidad (Interno o Tercero) y tercero.</li>
+            </ul>
+            <small class="text-muted">Las etapas del plan (Corte, Plegado…) se repiten en cada unidad del plan con Alcance «Plan»: para contar planes y no unidades, filtrá Alcance o tomá Plan + Etapa sin repetir.</small>
+        </div>
+    </div>
+
     <div class="row g-4">
         <div class="col-lg-7">
             <div class="card h-100">
                 <div class="card-header fw-semibold"><i class="bi bi-link-45deg"></i> Links de acceso</div>
                 <div class="card-body">
-                    <p class="small text-muted">Excel y Power BI no pueden iniciar sesión en la app: usan un link con una clave de solo lectura. Generá uno por planilla o tablero, con un nombre que diga para qué es, así podés revocarlo sin afectar a los demás.</p>
+                    <p class="small text-muted">Excel y Power BI no pueden iniciar sesión en la app: usan un link con una clave de solo lectura (la misma clave sirve para Unidades y Avances). Generá uno por planilla o tablero, con un nombre que diga para qué es, así podés revocarlo sin afectar a los demás.</p>
                     <form method="POST" action="{{ route('exportaciones.accesos.crear') }}" class="row g-2 mb-3">
                         @csrf
                         <div class="col-sm-8">

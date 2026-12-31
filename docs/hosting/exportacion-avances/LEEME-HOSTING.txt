@@ -1,0 +1,33 @@
+﻿PAQUETE: EXPORTACIÓN DE AVANCES (EXCEL / POWER BI)
+
+ANTES: tiene que estar instalado "exportacion-unidades".
+
+QUÉ AGREGA
+- En Menú > ABM > Exportaciones, la tarjeta "Avances" con su botón "Descargar CSV" (avances.csv).
+  Una fila por chasis y etapa registrada (formato largo, para tablas dinámicas y Power BI):
+  * Plan, chasis, producto, familia, UE y venta.
+  * Etapa, orden, Alcance (Plan o Unidad) y estado: Pendiente, En proceso o Completada.
+  * Inicio y fin planificados, inicio y fin reales, mes del fin real.
+  * Duración y atraso en DÍAS HÁBILES (sin fines de semana ni días no laborables de Plazos y calendario).
+  * Situación: A tiempo, Terminada con atraso, Terminada antes, Vencida (sin terminar y con el plan
+    vencido), En plazo, Sin plan, Anulada (plan anulado o unidad cancelada) o
+    Sin registrar (entregada) (unidad entregada sin esa etapa cargada: historial).
+  * Modalidad (Interno o Tercero) y tercero.
+  Las etapas del plan (Corte, Plegado...) se repiten en cada unidad con Alcance "Plan".
+- La misma clave sirve para Unidades y Avances. Al generar un link nuevo se muestran los dos.
+  Si ya generaste un link de Unidades, para Avances usá el mismo cambiando "unidades.csv" por
+  "avances.csv" en el link.
+
+NO HAY SQL. NO HAY CLASES NUEVAS (no hace falta autoload).
+
+INSTALACIÓN (cPanel > Administrador de archivos)
+1. Copia de seguridad de los 3 archivos de la lista.
+2. Subir archivos-codigo.zip a la carpeta raíz de la aplicación (donde están "app", "routes" y
+   "resources") y extraerlo TAL CUAL, aceptando reemplazar, sin renombrar ni mover archivos.
+3. Verificar: Menú > ABM > Exportaciones > tarjeta "Avances" > "Descargar CSV" baja avances.csv.
+   "Unidades" tiene que seguir bajando igual que antes.
+
+ARCHIVOS (dentro de archivos-codigo.zip)
+  app/Http/Controllers/ExportacionController.php
+  routes/web.php
+  resources/views/exportaciones/index.blade.php

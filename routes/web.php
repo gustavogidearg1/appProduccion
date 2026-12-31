@@ -323,6 +323,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/exportaciones/accesos/{acceso}', [\App\Http\Controllers\ExportacionController::class, 'revocarAcceso'])->whereNumber('acceso')->name('exportaciones.accesos.revocar');
 });
 Route::get('/exportar/unidades.csv', [\App\Http\Controllers\ExportacionController::class, 'unidades'])->middleware('throttle:30,1')->name('exportar.unidades');
+Route::get('/exportar/avances.csv', [\App\Http\Controllers\ExportacionController::class, 'avances'])->middleware('throttle:30,1')->name('exportar.avances');
 
 require __DIR__ . '/auth.php';
 
